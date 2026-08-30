@@ -23,6 +23,23 @@ bool net_wifi_ap_active(void);
 // Current STA RSSI in dBm, or 0 when not connected.
 int net_wifi_rssi(void);
 
+// --- TX power management ---
+// Auto mode (cfg.wifi_tx_dbm == 0): starts at 20 dBm, steps down 4 dBm after a
+// brownout-caused reboot (floor 8), creeps back up 2 dBm per 24 h of stable
+// uptime. Fixed mode uses cfg.wifi_tx_dbm directly.
+
+// Re-read cfg.wifi_tx_dbm and apply (after a config change).
+void net_wifi_apply_tx_power(void);
+
+// Currently applied TX power target in dBm.
+int net_wifi_tx_power_dbm(void);
+
+// True when TX power is auto-managed.
+bool net_wifi_tx_auto(void);
+
+// True when this boot was caused by a brownout reset (bad power supply).
+bool net_wifi_boot_brownout(void);
+
 // Current STA IPv4 as string ("0.0.0.0" when not connected). buf >= 16 bytes.
 void net_wifi_ip_str(char *buf, size_t cap);
 

@@ -197,6 +197,7 @@ static void apply_pushed_config(const cJSON *config)
     ESP_LOGI(TAG, "server config applied (wifi=%d mqtt=%d)", ch.wifi, ch.mqtt);
     if (ch.mqtt) net_mqtt_apply();
     if (ch.wifi) net_wifi_apply_credentials();
+    net_wifi_apply_tx_power();
 }
 
 static void do_checkin(const app_cfg_t *cfg, uint32_t *config_rev)
@@ -214,6 +215,12 @@ static void do_checkin(const app_cfg_t *cfg, uint32_t *config_rev)
     cJSON_AddNumberToObject(root, "uptime_s", esp_timer_get_time() / 1000000);
     cJSON_AddNumberToObject(root, "heap_free", esp_get_free_heap_size());
     cJSON_AddNumberToObject(root, "rssi", net_wifi_rssi());
+    cJSON_AddNumberToObject(root, "tx_dbm", net_wifi_tx_power_dbm());
+    cJSON_AddBoolToObject(root, "tx_auto", net_wifi_tx_auto());
+    // Report a brownout-caused boot exactly once (server logs a timeline event).
+    static bool s_brownout_reported;
+    bool report_brownout = net_wifi_boot_brownout() && !s_brownout_reported;
+    if (report_brownout) cJSON_AddBoolToObject(root, "brownout", true);
     cJSON_AddNumberToObject(root, "buffered", ups_core_pending());
     cJSON_AddNumberToObject(root, "dropped", ups_core_dropped());
     cJSON_AddNumberToObject(root, "config_rev", *config_rev);
@@ -253,6 +260,7 @@ static void do_checkin(const app_cfg_t *cfg, uint32_t *config_rev)
         esp_http_client_write(client, payload, plen) == (int)plen) {
         esp_http_client_fetch_headers(client);
         if (esp_http_client_get_status_code(client) == 200) {
+            if (report_brownout) s_brownout_reported = true;
             char resp[2048] = {0};
             int rlen = esp_http_client_read_response(client, resp, sizeof(resp) - 1);
             if (rlen > 0) {

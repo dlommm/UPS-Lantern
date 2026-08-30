@@ -74,6 +74,7 @@ esp_err_t app_cfg_init(void)
 
     load_str(h, "wifi_ssid", s_cfg.wifi_ssid, sizeof(s_cfg.wifi_ssid));
     load_str(h, "wifi_pass", s_cfg.wifi_pass, sizeof(s_cfg.wifi_pass));
+    load_u8(h, "tx_dbm", &s_cfg.wifi_tx_dbm);
     load_str(h, "hostname", s_cfg.hostname, sizeof(s_cfg.hostname));
     load_str(h, "dev_name", s_cfg.device_name, sizeof(s_cfg.device_name));
     load_str(h, "mqtt_uri", s_cfg.mqtt_uri, sizeof(s_cfg.mqtt_uri));
@@ -114,6 +115,7 @@ esp_err_t app_cfg_set(const app_cfg_t *cfg)
 
     nvs_set_str(h, "wifi_ssid", s_cfg.wifi_ssid);
     nvs_set_str(h, "wifi_pass", s_cfg.wifi_pass);
+    nvs_set_u8(h, "tx_dbm", s_cfg.wifi_tx_dbm);
     nvs_set_str(h, "hostname", s_cfg.hostname);
     nvs_set_str(h, "dev_name", s_cfg.device_name);
     nvs_set_str(h, "mqtt_uri", s_cfg.mqtt_uri);

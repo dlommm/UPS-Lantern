@@ -150,6 +150,9 @@ static esp_err_t status_handler(httpd_req_t *req)
     cJSON_AddStringToObject(wifi, "ssid", cfg.wifi_ssid);
     cJSON_AddStringToObject(wifi, "ip", ip);
     cJSON_AddNumberToObject(wifi, "rssi", net_wifi_rssi());
+    cJSON_AddNumberToObject(wifi, "tx_dbm", net_wifi_tx_power_dbm());
+    cJSON_AddBoolToObject(wifi, "tx_auto", net_wifi_tx_auto());
+    cJSON_AddBoolToObject(wifi, "brownout_boot", net_wifi_boot_brownout());
 
     ups_info_t info;
     ups_core_get_info(&info);
@@ -189,6 +192,7 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "wifi_ssid", cfg.wifi_ssid);
     cJSON_AddBoolToObject(root, "wifi_pass_set", cfg.wifi_pass[0] != '\0');
+    cJSON_AddNumberToObject(root, "wifi_tx_dbm", cfg.wifi_tx_dbm);
     cJSON_AddStringToObject(root, "hostname", cfg.hostname);
     cJSON_AddStringToObject(root, "device_name", cfg.device_name);
     cJSON_AddStringToObject(root, "mqtt_uri", cfg.mqtt_uri);
@@ -253,6 +257,7 @@ static esp_err_t config_post_handler(httpd_req_t *req)
 
     if (ch.wifi) schedule_wifi_apply();
     if (ch.mqtt) net_mqtt_apply();
+    net_wifi_apply_tx_power();
     return send_err;
 }
 

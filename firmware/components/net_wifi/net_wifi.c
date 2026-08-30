@@ -11,6 +11,8 @@
 #include "esp_netif.h"
 #include "esp_log.h"
 #include "esp_mac.h"
+#include "esp_system.h"
+#include "nvs.h"
 
 #include "app_cfg.h"
 
@@ -20,6 +22,19 @@ static const char *TAG = "net_wifi";
 // alongside STA so the user can reach the device and fix credentials.
 #define STA_FAILS_BEFORE_AP 20
 
+// --- TX power auto-management ---
+#define TX_MAX_DBM 20
+#define TX_MIN_DBM 8
+#define TX_STEP_DOWN 4
+#define TX_STEP_UP 2
+#define TX_RECOVER_US (24LL * 3600 * 1000000) // stable uptime before stepping up
+
+static uint8_t s_auto_dbm = TX_MAX_DBM; // persisted auto level
+static uint8_t s_cur_dbm = TX_MAX_DBM;
+static bool s_tx_auto = true;
+static bool s_boot_brownout;
+static esp_timer_handle_t s_tx_recover_timer;
+
 static esp_netif_t *s_sta_netif;
 static esp_netif_t *s_ap_netif;
 static volatile bool s_connected;
@@ -28,6 +43,77 @@ static int s_fail_count;
 static bool s_provisioned_mode; // started with credentials
 
 static void start_provisioning_ap(void);
+
+static void tx_save_auto_level(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("net_wifi", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u8(h, "auto_dbm", s_auto_dbm);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
+static void tx_load_auto_level(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("net_wifi", NVS_READONLY, &h) == ESP_OK) {
+        uint8_t v;
+        if (nvs_get_u8(h, "auto_dbm", &v) == ESP_OK &&
+            v >= TX_MIN_DBM && v <= TX_MAX_DBM) {
+            s_auto_dbm = v;
+        }
+        nvs_close(h);
+    }
+}
+
+void net_wifi_apply_tx_power(void)
+{
+    app_cfg_t cfg;
+    app_cfg_get(&cfg);
+    s_tx_auto = (cfg.wifi_tx_dbm == 0);
+    s_cur_dbm = s_tx_auto ? s_auto_dbm : cfg.wifi_tx_dbm;
+    esp_wifi_set_max_tx_power(s_cur_dbm * 4); // units of 0.25 dBm
+    ESP_LOGI(TAG, "WiFi TX power: %d dBm (%s)", s_cur_dbm,
+             s_tx_auto ? "auto" : "fixed");
+}
+
+// After 24 h of stable uptime, creep auto power back toward full — a good
+// power setup converges to 20 dBm, a marginal one settles where it's stable.
+static void tx_recover_cb(void *arg)
+{
+    if (s_tx_auto && s_auto_dbm < TX_MAX_DBM) {
+        s_auto_dbm += TX_STEP_UP;
+        if (s_auto_dbm > TX_MAX_DBM) s_auto_dbm = TX_MAX_DBM;
+        tx_save_auto_level();
+        net_wifi_apply_tx_power();
+        ESP_LOGI(TAG, "stable for 24h: TX power raised to %d dBm", s_auto_dbm);
+    }
+}
+
+static void tx_power_init(void)
+{
+    tx_load_auto_level();
+    if (esp_reset_reason() == ESP_RST_BROWNOUT) {
+        s_boot_brownout = true;
+        if (s_auto_dbm > TX_MIN_DBM) {
+            s_auto_dbm = s_auto_dbm >= TX_MIN_DBM + TX_STEP_DOWN
+                             ? s_auto_dbm - TX_STEP_DOWN : TX_MIN_DBM;
+            tx_save_auto_level();
+        }
+        ESP_LOGW(TAG, "last reset was a BROWNOUT — check the power supply; "
+                      "auto TX level now %d dBm", s_auto_dbm);
+    }
+    const esp_timer_create_args_t args = {.callback = tx_recover_cb,
+                                          .name = "tx_recover"};
+    if (esp_timer_create(&args, &s_tx_recover_timer) == ESP_OK) {
+        esp_timer_start_periodic(s_tx_recover_timer, TX_RECOVER_US);
+    }
+}
+
+int net_wifi_tx_power_dbm(void) { return s_cur_dbm; }
+bool net_wifi_tx_auto(void) { return s_tx_auto; }
+bool net_wifi_boot_brownout(void) { return s_boot_brownout; }
 
 static esp_timer_handle_t s_reconnect_timer;
 
@@ -155,10 +241,10 @@ esp_err_t net_wifi_start(void)
         start_provisioning_ap();
     }
 
-    // Cap TX power to ~10 dBm: full-power TX bursts (~20 dBm) cause brownout
-    // resets on boards fed from weak USB ports/cables. 10 dBm is plenty for
-    // a UPS sitting in the same building as its AP. (Units: 0.25 dBm.)
-    esp_wifi_set_max_tx_power(40);
+    // Full-power TX bursts brown out boards on weak USB supplies; auto mode
+    // backs off after brownout resets and recovers when the board runs stable.
+    tx_power_init();
+    net_wifi_apply_tx_power();
     return ESP_OK;
 }
 

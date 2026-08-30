@@ -151,6 +151,7 @@ type checkinReq struct {
 	ConfigRev uint32         `json:"config_rev"`
 	UPS       *store.UPSInfo `json:"ups"`
 	OTAState  string         `json:"ota_state"`
+	Brownout  bool           `json:"brownout"` // sent once per brownout-caused boot
 }
 
 func (s *Server) handleCheckin(w http.ResponseWriter, r *http.Request) {
@@ -170,6 +171,10 @@ func (s *Server) handleCheckin(w http.ResponseWriter, r *http.Request) {
 		ups = *req.UPS
 	}
 	s.Store.Checkin(req.Device, req.Name, req.FW, req.IP, h, ups)
+	if req.Brownout {
+		s.Store.AddEvent(req.Device, "brownout",
+			fmt.Sprintf("brownout reset detected — check power supply; WiFi TX now %d dBm", h.TXDbm))
+	}
 
 	resp := map[string]any{}
 	cfg, rev := s.Store.EffectiveConfig(req.Device)

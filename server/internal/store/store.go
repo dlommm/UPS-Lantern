@@ -37,6 +37,8 @@ type Health struct {
 	UptimeS   int64  `json:"uptime_s"`
 	HeapFree  int64  `json:"heap_free"`
 	RSSI      int    `json:"rssi"`
+	TXDbm     int    `json:"tx_dbm,omitempty"`
+	TXAuto    bool   `json:"tx_auto,omitempty"`
 	Buffered  int64  `json:"buffered"`
 	Dropped   int64  `json:"dropped"`
 	MQTT      bool   `json:"mqtt_connected"`

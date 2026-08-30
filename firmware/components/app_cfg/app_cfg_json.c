@@ -58,6 +58,18 @@ esp_err_t app_cfg_merge_json(const cJSON *root, app_cfg_changes_t *out)
     ch.any |= copy_bool(root, "nut_enabled", &cfg.nut_enabled);
     ch.any |= copy_bool(root, "spill_to_flash", &cfg.spill_to_flash);
 
+    const cJSON *tx = cJSON_GetObjectItemCaseSensitive(root, "wifi_tx_dbm");
+    if (cJSON_IsNumber(tx)) {
+        int v = tx->valueint;
+        if (v < 0) v = 0;
+        if (v > 0 && v < 8) v = 8; // fixed mode floor
+        if (v > 20) v = 20;
+        if (cfg.wifi_tx_dbm != (uint8_t)v) {
+            cfg.wifi_tx_dbm = (uint8_t)v;
+            ch.any = true;
+        }
+    }
+
     const cJSON *mode = cJSON_GetObjectItemCaseSensitive(root, "upload_mode");
     if (cJSON_IsNumber(mode) && mode->valueint >= UPLOAD_MODE_REALTIME &&
         mode->valueint <= UPLOAD_MODE_AUTO && cfg.upload_mode != mode->valueint) {

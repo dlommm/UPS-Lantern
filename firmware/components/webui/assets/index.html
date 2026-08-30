@@ -69,9 +69,14 @@ border:1px solid var(--line);border-radius:.5rem;padding:.6rem 1.1rem;font-size:
     <div class="grid">
       <div class="stat"><div class="v" id="stIp">–</div><div class="k">IP address</div></div>
       <div class="stat"><div class="v" id="stRssi">–</div><div class="k">WiFi signal</div></div>
+      <div class="stat"><div class="v" id="stTx">–</div><div class="k">WiFi TX power</div></div>
       <div class="stat"><div class="v" id="stUptime">–</div><div class="k">Uptime</div></div>
       <div class="stat"><div class="v" id="stHeap">–</div><div class="k">Free heap</div></div>
     </div>
+    <p id="brownoutWarn" class="muted" style="display:none;color:var(--warn);margin-top:.7rem">
+      ⚠ This boot followed a <b>brownout reset</b> — the power supply sagged.
+      TX power was auto-reduced; use a stronger USB port/charger and a short
+      cable for full performance.</p>
   </div>
 </section>
 
@@ -84,6 +89,20 @@ border:1px solid var(--line);border-radius:.5rem;padding:.6rem 1.1rem;font-size:
     <label>Network name (SSID)</label><input id="ssid" autocomplete="off">
     <label>Password</label><input id="wifiPass" type="password" autocomplete="off">
     <button class="btn" id="wifiSave">Connect</button>
+  </div>
+  <div class="card"><h2>WiFi radio</h2>
+    <label>TX power</label>
+    <select id="cfgTx">
+      <option value="0">Auto — full power, back off on brownout (recommended)</option>
+      <option value="20">20 dBm — maximum</option>
+      <option value="17">17 dBm</option>
+      <option value="14">14 dBm</option>
+      <option value="11">11 dBm</option>
+      <option value="8">8 dBm — minimum (weak power supplies)</option>
+    </select>
+    <p class="muted" style="margin-top:.5rem">Auto steps down 4 dBm after a
+    brownout-caused reboot and recovers 2 dBm per 24 h of stable uptime.</p>
+    <button class="btn" id="txSave">Apply</button>
   </div>
 </section>
 
@@ -170,6 +189,8 @@ async function refresh(){
     $('wifiDot').classList.toggle('on',s.wifi.connected);
     $('stIp').textContent=s.wifi.connected?s.wifi.ip:(s.wifi.ap_active?'setup mode':'connecting…');
     $('stRssi').textContent=s.wifi.connected?s.wifi.rssi+' dBm':'–';
+    $('stTx').textContent=s.wifi.tx_dbm+' dBm'+(s.wifi.tx_auto?' (auto)':'');
+    $('brownoutWarn').style.display=s.wifi.brownout_boot?'block':'none';
     $('stUptime').textContent=fmtUptime(s.uptime_s);
     $('stHeap').textContent=kb(s.heap_free);
     $('sysVer').textContent='v'+s.fw_version;
@@ -213,7 +234,7 @@ async function loadCfg(){
     $('cfgServer').value=c.server_url;$('cfgUpload').value=c.upload_mode;
     $('cfgBatch').value=c.batch_interval_s;$('cfgPoll').value=c.hid_poll_ms;
     $('cfgNut').checked=c.nut_enabled;$('cfgSpill').checked=c.spill_to_flash;
-    $('ssid').value=c.wifi_ssid;
+    $('ssid').value=c.wifi_ssid;$('cfgTx').value=c.wifi_tx_dbm;
   }catch(e){}
 }
 loadCfg();
@@ -233,6 +254,13 @@ $('cfgSave').onclick=async()=>{
     await api('config',{method:'POST',body:JSON.stringify(body)});
     toast('Settings saved');
     $('cfgMqttPass').value='';$('cfgToken').value='';$('cfgUiPass').value='';
+  }catch(e){toast('Save failed')}
+};
+
+$('txSave').onclick=async()=>{
+  try{
+    await api('config',{method:'POST',body:JSON.stringify({wifi_tx_dbm:+$('cfgTx').value})});
+    toast('TX power applied');
   }catch(e){toast('Save failed')}
 };
 

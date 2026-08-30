@@ -18,6 +18,8 @@ typedef struct {
     // WiFi
     char wifi_ssid[33];
     char wifi_pass[65];
+    uint8_t wifi_tx_dbm; // 0 = auto (back off on brownout, recover when stable);
+                         // 8..20 = fixed dBm
 
     // Identity
     char hostname[32];     // mDNS + DHCP hostname, default ups-monitor-XXXX

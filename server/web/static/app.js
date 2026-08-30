@@ -109,7 +109,10 @@ async function showDevice(id) {
       <div class="stat"><div class="v">${d.health?.buffered ?? 0}</div><div class="k">Buffered records</div></div>
       <div class="stat"><div class="v">${d.health?.dropped ?? 0}</div><div class="k">Dropped records</div></div>
       <div class="stat"><div class="v">${d.health ? Math.round(d.health.heap_free / 1024) + ' KB' : '–'}</div><div class="k">Free heap</div></div>
+      <div class="stat"><div class="v"${d.health?.tx_auto && d.health.tx_dbm < 20 ? ' style="color:var(--warn)"' : ''}>${d.health?.tx_dbm ? d.health.tx_dbm + ' dBm' + (d.health.tx_auto ? ' (auto)' : '') : '–'}</div><div class="k">WiFi TX power</div></div>
     </div>
+    ${d.health?.tx_auto && d.health.tx_dbm && d.health.tx_dbm < 20 ?
+      '<p class="muted" style="color:var(--warn);margin-top:.7rem">⚠ TX power was auto-reduced after brownout resets — this board’s power supply is marginal. Full power returns automatically once it runs stable (2 dBm per 24 h).</p>' : ''}
     <div class="range" id="rangeBtns" style="margin-top:1rem">
       ${RANGES.map(([l, s]) =>
         `<button data-s="${s}" class="${s === chartRange ? 'active' : ''}">${l}</button>`).join('')}
