@@ -6,13 +6,16 @@ COPY server/ ./
 RUN CGO_ENABLED=0 go build -ldflags="-s -w" -o /upsmond ./cmd/upsmond
 
 FROM alpine:3.20
-RUN apk add --no-cache ca-certificates tzdata && \
+RUN apk add --no-cache ca-certificates tzdata su-exec && \
     mkdir -p /data && chown nobody:nobody /data
 COPY --from=build /upsmond /usr/local/bin/upsmond
+COPY deploy/entrypoint.sh /entrypoint.sh
+RUN chmod +x /entrypoint.sh
 ENV UPSMOND_ADDR=:8080 \
     UPSMOND_DATA=/data \
     UPSMOND_VM_URL=http://victoriametrics:8428
 VOLUME /data
 EXPOSE 8080
-USER nobody
-ENTRYPOINT ["upsmond"]
+# Starts as root only to chown /data (bind mounts arrive root-owned), then
+# drops to PUID:PGID (default nobody; Unraid convention is PUID=99 PGID=100).
+ENTRYPOINT ["/entrypoint.sh"]
