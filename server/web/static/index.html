@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UPS Fleet</title>
+<link rel="stylesheet" href="/style.css">
+<link rel="stylesheet" href="/vendor/uplot.min.css">
+</head>
+<body>
+<header>
+  <h1>⚡ UPS Fleet</h1>
+  <span class="sub" id="summary"></span>
+</header>
+<nav>
+  <button data-tab="devices" class="active">Devices</button>
+  <button data-tab="events">Events</button>
+  <button data-tab="profiles">Profiles</button>
+  <button data-tab="firmware">Firmware</button>
+  <button data-tab="setup">Add Device</button>
+</nav>
+<main>
+
+<section id="tab-devices">
+  <div class="card">
+    <h2>Devices</h2>
+    <table>
+      <thead><tr>
+        <th></th><th>Name</th><th>UPS</th><th>Status</th><th>Load</th>
+        <th>Battery</th><th>Watts</th><th>FW</th><th>Signal</th><th>Last seen</th>
+      </tr></thead>
+      <tbody id="deviceRows"><tr><td colspan="10" class="muted">Loading…</td></tr></tbody>
+    </table>
+  </div>
+  <div id="deviceDetail" class="hidden"></div>
+</section>
+
+<section id="tab-events" class="hidden">
+  <div class="card"><h2>Event timeline</h2><ul class="events" id="eventList"></ul></div>
+</section>
+
+<section id="tab-profiles" class="hidden">
+  <div class="card"><h2>Config profiles</h2>
+    <p class="muted">A profile is a config template pushed to every device assigned to it.
+    Saving a profile bumps its revision — assigned devices apply it on their next
+    check-in (≤60&nbsp;s). Settings use the device config keys, e.g.
+    <code>{"mqtt_uri":"mqtt://10.0.0.5:1883","upload_mode":0}</code></p>
+    <div class="row">
+      <div><label>Profile name</label><input id="profName" placeholder="default"></div>
+    </div>
+    <label>Settings (JSON)</label>
+    <textarea id="profSettings">{}</textarea>
+    <button class="btn" id="profSave">Save profile</button>
+    <div id="profList" style="margin-top:1rem"></div>
+  </div>
+</section>
+
+<section id="tab-firmware" class="hidden">
+  <div class="card"><h2>Firmware versions</h2>
+    <div id="fwList" class="muted">Loading…</div>
+    <label>Upload new version</label>
+    <div class="row">
+      <div><input id="fwVersion" placeholder="version, e.g. 0.2.0"></div>
+      <div><input id="fwFile" type="file" accept=".bin"></div>
+    </div>
+    <p class="muted">Upload <code>ups_monitor.bin</code> (OTA image). For the browser
+    flasher also upload <code>bootloader.bin</code>, <code>partition-table.bin</code>,
+    <code>ota_data_initial.bin</code> — or a single <code>merged.bin</code>.</p>
+    <select id="fwFileName">
+      <option value="ups_monitor.bin">ups_monitor.bin (OTA app)</option>
+      <option value="bootloader.bin">bootloader.bin</option>
+      <option value="partition-table.bin">partition-table.bin</option>
+      <option value="ota_data_initial.bin">ota_data_initial.bin</option>
+      <option value="merged.bin">merged.bin (full factory image)</option>
+    </select>
+    <button class="btn" id="fwUpload">Upload</button>
+  </div>
+  <div class="card"><h2>Rollout</h2>
+    <p class="muted">Devices not pinned to a version update to the rollout target on
+    their next check-in.</p>
+    <div class="row">
+      <div><label>Fleet target version</label><select id="rolloutSel"></select></div>
+    </div>
+    <button class="btn" id="rolloutSet">Set rollout</button>
+  </div>
+</section>
+
+<section id="tab-setup" class="hidden">
+  <div class="card"><h2>Add a device (plug &amp; play)</h2>
+    <ol style="margin-left:1.2rem;line-height:1.9">
+      <li>Plug a blank ESP32-S3 board into this computer via its <b>UART</b> USB port.</li>
+      <li>Open the <a href="/flash/">browser flasher</a> (Chrome/Edge) and click Install.</li>
+      <li>Enter your WiFi when prompted — the flasher provisions the board over the
+          cable and pairs it with this server automatically.</li>
+      <li>Unplug it, connect it to the UPS's USB port, done.</li>
+    </ol>
+    <label>Device join token (used automatically by the flasher)</label>
+    <code id="joinToken">…</code>
+  </div>
+  <div class="card"><h2>Manual pairing</h2>
+    <p class="muted">On an already-flashed device, open its web UI → Settings → Fleet
+    server, set the server URL to <code id="srvUrl"></code> and paste the join token.</p>
+  </div>
+</section>
+
+</main>
+<div class="toast" id="toast"></div>
+<script src="/vendor/uplot.min.js"></script>
+<script src="/app.js"></script>
+</body>
+</html>

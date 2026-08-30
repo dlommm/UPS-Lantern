@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Install UPS Monitor</title>
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/flash/esp-web-tools.js"></script>
+</head>
+<body>
+<header><h1>⚡ Install UPS Monitor</h1>
+  <span class="sub"><a href="/">← back to fleet</a></span></header>
+<main style="max-width:680px">
+
+<div class="card">
+  <h2>Step 1 — Flash the firmware</h2>
+  <p class="muted" style="margin-bottom:.8rem">
+    Plug the ESP32-S3 board into this computer using its <b>UART</b> USB port,
+    then click Install. When asked, pick the serial port that appears.
+    After flashing, the installer asks for your WiFi — enter it there.
+  </p>
+  <esp-web-install-button manifest="/flash/manifest.json">
+    <button class="btn" slot="activate">Connect &amp; Install</button>
+    <span slot="unsupported" class="muted">This browser doesn't support Web Serial —
+      use Chrome or Edge on desktop.</span>
+  </esp-web-install-button>
+</div>
+
+<div class="card">
+  <h2>Step 2 — Pair with this server</h2>
+  <p class="muted" style="margin-bottom:.8rem">
+    Once WiFi is set up, click Pair. The board's address is read over the same
+    USB cable and it's handed this server's URL and join token — after that it
+    appears on the fleet dashboard automatically.
+  </p>
+  <button class="btn" id="pairBtn">Pair device with server</button>
+  <p id="pairStatus" class="muted" style="margin-top:.7rem"></p>
+</div>
+
+<div class="card">
+  <h2>Step 3 — Connect to the UPS</h2>
+  <p class="muted">Unplug the board from this computer, power it from any USB
+  charger, and connect its <b>native USB</b> port to the UPS's USB port
+  (USB-C&nbsp;→&nbsp;USB-B cable). Readings appear in the dashboard within seconds.</p>
+</div>
+
+</main>
+<script src="/flash/pair.js"></script>
+</body>
+</html>

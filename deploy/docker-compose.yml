@@ -1,0 +1,57 @@
+# ESP32 UPS Monitor — fleet server stack
+#
+#   docker compose up -d
+#
+# Then open http://<host>:8080 — the join token is printed in the upsmond logs
+# and shown on the "Add Device" tab.
+#
+# MQTT: point UPSMOND_MQTT_URI at the broker your Home Assistant uses. If you
+# don't have one, uncomment the mosquitto service below.
+
+services:
+  upsmond:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile.server
+    image: upsmond:latest
+    container_name: upsmond
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      UPSMOND_VM_URL: http://victoriametrics:8428
+      # UPSMOND_MQTT_URI: tcp://192.168.1.10:1883
+      # UPSMOND_MQTT_USER: mqtt-user
+      # UPSMOND_MQTT_PASS: mqtt-pass
+      # UPSMOND_ADMIN_PASS: change-me
+    volumes:
+      - upsmond-data:/data
+    depends_on:
+      - victoriametrics
+
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.115.0
+    container_name: upsmond-vm
+    restart: unless-stopped
+    command:
+      - "-storageDataPath=/storage"
+      - "-retentionPeriod=2y"
+    volumes:
+      - vm-data:/storage
+    # Uncomment to reach VictoriaMetrics directly (Grafana, etc.):
+    # ports:
+    #   - "8428:8428"
+
+  # mosquitto:
+  #   image: eclipse-mosquitto:2
+  #   container_name: upsmond-mqtt
+  #   restart: unless-stopped
+  #   ports:
+  #     - "1883:1883"
+  #   volumes:
+  #     - mosquitto-data:/mosquitto/data
+
+volumes:
+  upsmond-data:
+  vm-data:
+  # mosquitto-data:

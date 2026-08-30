@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UPS Monitor</title>
+<style>
+:root{--bg:#0f1420;--card:#1a2233;--line:#2a3550;--text:#e6ecf7;--muted:#8b98b3;
+--accent:#4da3ff;--ok:#3ecf8e;--warn:#f5b83d;--bad:#f56b6b;font-size:15px}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
+header{display:flex;align-items:center;gap:.6rem;padding:.9rem 1.2rem;border-bottom:1px solid var(--line)}
+header h1{font-size:1.05rem;font-weight:600}
+header .dot{width:.6rem;height:.6rem;border-radius:50%;background:var(--bad)}
+header .dot.on{background:var(--ok)}
+header .sub{color:var(--muted);font-size:.8rem;margin-left:auto}
+nav{display:flex;gap:.25rem;padding:.6rem 1.2rem 0}
+nav button{background:none;border:none;color:var(--muted);padding:.5rem .9rem;cursor:pointer;
+border-radius:.5rem .5rem 0 0;font-size:.9rem}
+nav button.active{color:var(--text);background:var(--card)}
+main{padding:1.2rem;max-width:820px;margin:0 auto}
+.card{background:var(--card);border:1px solid var(--line);border-radius:.7rem;padding:1rem 1.1rem;margin-bottom:1rem}
+.card h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:.8rem}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.8rem}
+.stat .v{font-size:1.25rem;font-weight:600}
+.stat .k{color:var(--muted);font-size:.75rem;margin-top:.15rem}
+label{display:block;color:var(--muted);font-size:.8rem;margin:.7rem 0 .25rem}
+input,select{width:100%;background:#0c1119;border:1px solid var(--line);border-radius:.45rem;
+color:var(--text);padding:.5rem .6rem;font-size:.9rem}
+input:focus,select:focus{outline:none;border-color:var(--accent)}
+button.btn{background:var(--accent);color:#08101f;border:none;border-radius:.5rem;
+padding:.55rem 1.1rem;font-weight:600;font-size:.9rem;cursor:pointer;margin-top:1rem}
+button.btn.ghost{background:none;border:1px solid var(--line);color:var(--text)}
+button.btn.danger{background:var(--bad);color:#fff}
+.row{display:flex;gap:.8rem;flex-wrap:wrap}
+.row>div{flex:1;min-width:200px}
+.nets{margin-top:.6rem;display:flex;flex-direction:column;gap:.3rem;max-height:230px;overflow:auto}
+.nets button{display:flex;justify-content:space-between;background:#0c1119;border:1px solid var(--line);
+border-radius:.45rem;color:var(--text);padding:.5rem .7rem;cursor:pointer;font-size:.9rem}
+.nets button:hover{border-color:var(--accent)}
+.toast{position:fixed;bottom:1.2rem;left:50%;transform:translateX(-50%);background:var(--card);
+border:1px solid var(--line);border-radius:.5rem;padding:.6rem 1.1rem;font-size:.9rem;display:none}
+.hidden{display:none}
+.muted{color:var(--muted);font-size:.85rem}
+.check{display:flex;align-items:center;gap:.5rem;margin:.7rem 0}
+.check input{width:auto}
+.check label{margin:0;color:var(--text);font-size:.9rem}
+</style>
+</head>
+<body>
+<header>
+  <span class="dot" id="wifiDot"></span>
+  <h1 id="devName">UPS Monitor</h1>
+  <span class="sub" id="fwVer"></span>
+</header>
+<nav>
+  <button data-tab="status" class="active">Status</button>
+  <button data-tab="wifi">WiFi</button>
+  <button data-tab="settings">Settings</button>
+  <button data-tab="system">System</button>
+</nav>
+<main>
+
+<section id="tab-status">
+  <div class="card"><h2>UPS</h2>
+    <div id="upsBox" class="muted">No UPS detected yet — USB monitoring arrives in a later firmware milestone.</div>
+  </div>
+  <div class="card"><h2>Device</h2>
+    <div class="grid">
+      <div class="stat"><div class="v" id="stIp">–</div><div class="k">IP address</div></div>
+      <div class="stat"><div class="v" id="stRssi">–</div><div class="k">WiFi signal</div></div>
+      <div class="stat"><div class="v" id="stUptime">–</div><div class="k">Uptime</div></div>
+      <div class="stat"><div class="v" id="stHeap">–</div><div class="k">Free heap</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="tab-wifi" class="hidden">
+  <div class="card"><h2>WiFi setup</h2>
+    <p class="muted">Pick your network and enter its password. The device keeps this page
+    reachable until the new connection succeeds.</p>
+    <button class="btn ghost" id="scanBtn">Scan networks</button>
+    <div class="nets" id="nets"></div>
+    <label>Network name (SSID)</label><input id="ssid" autocomplete="off">
+    <label>Password</label><input id="wifiPass" type="password" autocomplete="off">
+    <button class="btn" id="wifiSave">Connect</button>
+  </div>
+</section>
+
+<section id="tab-settings" class="hidden">
+  <div class="card"><h2>Identity</h2>
+    <div class="row">
+      <div><label>Device name</label><input id="cfgName"></div>
+      <div><label>Hostname (mDNS)</label><input id="cfgHost"></div>
+    </div>
+  </div>
+  <div class="card"><h2>MQTT / Home Assistant</h2>
+    <label>Broker URI</label><input id="cfgMqtt" placeholder="mqtt://192.168.1.10:1883">
+    <div class="row">
+      <div><label>Username</label><input id="cfgMqttUser"></div>
+      <div><label>Password</label><input id="cfgMqttPass" type="password" placeholder="(unchanged)"></div>
+    </div>
+    <div class="row">
+      <div><label>Discovery prefix</label><input id="cfgHaPrefix"></div>
+      <div><label>Min publish interval (ms)</label><input id="cfgMqttMin" type="number" min="0" max="60000"></div>
+    </div>
+  </div>
+  <div class="card"><h2>Fleet server</h2>
+    <label>Server URL</label><input id="cfgServer" placeholder="http://192.168.1.10:8080">
+    <label>Pairing token</label><input id="cfgToken" type="password" placeholder="(unchanged)">
+    <label>Upload mode</label>
+    <select id="cfgUpload">
+      <option value="0">Realtime — push every change instantly (default)</option>
+      <option value="1">Batched — accumulate, then send on an interval</option>
+      <option value="2">Auto — realtime, fall back to batching on weak links</option>
+    </select>
+    <label>Batch interval (seconds, batched/auto)</label>
+    <input id="cfgBatch" type="number" min="5" max="600">
+  </div>
+  <div class="card"><h2>UPS &amp; features</h2>
+    <label>HID poll interval (ms)</label><input id="cfgPoll" type="number" min="100" max="10000">
+    <div class="check"><input type="checkbox" id="cfgNut"><label for="cfgNut">NUT server (lets Unraid/Proxmox/NAS shut down via this device)</label></div>
+    <div class="check"><input type="checkbox" id="cfgSpill"><label for="cfgSpill">Spill buffer to flash during long outages (wears flash slowly)</label></div>
+  </div>
+  <div class="card"><h2>Security</h2>
+    <label>Web UI password (user: admin, empty = no auth)</label>
+    <input id="cfgUiPass" type="password" placeholder="(unchanged)">
+  </div>
+  <button class="btn" id="cfgSave">Save settings</button>
+</section>
+
+<section id="tab-system" class="hidden">
+  <div class="card"><h2>System</h2>
+    <div class="grid">
+      <div class="stat"><div class="v" id="sysVer">–</div><div class="k">Firmware</div></div>
+      <div class="stat"><div class="v" id="sysMinHeap">–</div><div class="k">Min free heap</div></div>
+      <div class="stat"><div class="v" id="sysPsram">–</div><div class="k">Free PSRAM</div></div>
+    </div>
+    <button class="btn ghost" id="rebootBtn">Reboot</button>
+    <button class="btn danger" id="resetBtn">Factory reset</button>
+  </div>
+</section>
+
+</main>
+<div class="toast" id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const api=(p,opt)=>fetch('/api/v1/'+p,opt).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+let toastTimer;
+function toast(msg){const t=$('toast');t.textContent=msg;t.style.display='block';
+clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',3500)}
+
+document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active');
+  document.querySelectorAll('main section').forEach(s=>s.classList.add('hidden'));
+  $('tab-'+b.dataset.tab).classList.remove('hidden');
+});
+
+function fmtUptime(s){if(s<3600)return Math.floor(s/60)+'m';
+if(s<86400)return Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m';
+return Math.floor(s/86400)+'d '+Math.floor(s%86400/3600)+'h'}
+const kb=v=>Math.round(v/1024)+' KB';
+
+async function refresh(){
+  try{
+    const s=await api('status');
+    $('devName').textContent=s.device_name;
+    $('fwVer').textContent='v'+s.fw_version;
+    $('wifiDot').classList.toggle('on',s.wifi.connected);
+    $('stIp').textContent=s.wifi.connected?s.wifi.ip:(s.wifi.ap_active?'setup mode':'connecting…');
+    $('stRssi').textContent=s.wifi.connected?s.wifi.rssi+' dBm':'–';
+    $('stUptime').textContent=fmtUptime(s.uptime_s);
+    $('stHeap').textContent=kb(s.heap_free);
+    $('sysVer').textContent='v'+s.fw_version;
+    $('sysMinHeap').textContent=kb(s.heap_min);
+    $('sysPsram').textContent=kb(s.psram_free);
+  }catch(e){/* device rebooting or unreachable */}
+}
+setInterval(refresh,2000);refresh();
+
+$('scanBtn').onclick=async()=>{
+  $('scanBtn').disabled=true;$('scanBtn').textContent='Scanning…';
+  try{
+    const nets=await api('wifi/scan');
+    const box=$('nets');box.innerHTML='';
+    nets.sort((a,b)=>b.rssi-a.rssi).forEach(n=>{
+      if(!n.ssid)return;
+      const b=document.createElement('button');
+      b.innerHTML='<span>'+(n.open?'🔓 ':'🔒 ')+n.ssid+'</span><span>'+n.rssi+' dBm</span>';
+      b.onclick=()=>{$('ssid').value=n.ssid;$('wifiPass').focus()};
+      box.appendChild(b);
+    });
+  }catch(e){toast('Scan failed')}
+  $('scanBtn').disabled=false;$('scanBtn').textContent='Scan networks';
+};
+
+$('wifiSave').onclick=async()=>{
+  if(!$('ssid').value)return toast('Enter an SSID');
+  try{
+    await api('config',{method:'POST',body:JSON.stringify({
+      wifi_ssid:$('ssid').value,wifi_pass:$('wifiPass').value})});
+    toast('Connecting to '+$('ssid').value+' — this page may briefly drop');
+  }catch(e){toast('Save failed')}
+};
+
+async function loadCfg(){
+  try{
+    const c=await api('config');
+    $('cfgName').value=c.device_name;$('cfgHost').value=c.hostname;
+    $('cfgMqtt').value=c.mqtt_uri;$('cfgMqttUser').value=c.mqtt_user;
+    $('cfgHaPrefix').value=c.ha_prefix;$('cfgMqttMin').value=c.mqtt_min_interval_ms;
+    $('cfgServer').value=c.server_url;$('cfgUpload').value=c.upload_mode;
+    $('cfgBatch').value=c.batch_interval_s;$('cfgPoll').value=c.hid_poll_ms;
+    $('cfgNut').checked=c.nut_enabled;$('cfgSpill').checked=c.spill_to_flash;
+    $('ssid').value=c.wifi_ssid;
+  }catch(e){}
+}
+loadCfg();
+
+$('cfgSave').onclick=async()=>{
+  const body={device_name:$('cfgName').value,hostname:$('cfgHost').value,
+    mqtt_uri:$('cfgMqtt').value,mqtt_user:$('cfgMqttUser').value,
+    ha_prefix:$('cfgHaPrefix').value,mqtt_min_interval_ms:+$('cfgMqttMin').value,
+    server_url:$('cfgServer').value,upload_mode:+$('cfgUpload').value,
+    batch_interval_s:+$('cfgBatch').value,hid_poll_ms:+$('cfgPoll').value,
+    nut_enabled:$('cfgNut').checked,spill_to_flash:$('cfgSpill').checked};
+  // Secret fields: only send when the user typed something (empty = keep current).
+  if($('cfgMqttPass').value)body.mqtt_pass=$('cfgMqttPass').value;
+  if($('cfgToken').value)body.server_token=$('cfgToken').value;
+  if($('cfgUiPass').value)body.ui_pass=$('cfgUiPass').value;
+  try{
+    await api('config',{method:'POST',body:JSON.stringify(body)});
+    toast('Settings saved');
+    $('cfgMqttPass').value='';$('cfgToken').value='';$('cfgUiPass').value='';
+  }catch(e){toast('Save failed')}
+};
+
+$('rebootBtn').onclick=async()=>{try{await api('reboot',{method:'POST'});toast('Rebooting…')}catch(e){}};
+$('resetBtn').onclick=async()=>{
+  if(!confirm('Erase all settings and reboot?'))return;
+  try{await api('factory_reset',{method:'POST'});toast('Resetting…')}catch(e){}
+};
+</script>
+</body>
+</html>

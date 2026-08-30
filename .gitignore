@@ -1,0 +1,23 @@
+# ESP-IDF
+firmware/build/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/managed_components/
+firmware/dependencies.lock
+
+# Go
+server/upsmond
+server/dist/
+
+# Node / webui build
+node_modules/
+firmware/webui-src/dist/
+
+# Editors / OS
+.vscode/
+.idea/
+*.swp
+.DS_Store
+
+# Local env
+.env

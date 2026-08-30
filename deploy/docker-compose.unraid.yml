@@ -1,0 +1,41 @@
+# ESP32 UPS Monitor — Unraid stack (Docker Compose Manager plugin)
+#
+# Uses prebuilt images from the GitLab registry (no build step on the server)
+# and Unraid-style appdata bind mounts. Pin a version by changing the image
+# tag (e.g. :0.1.0); :latest always tracks the newest release.
+#
+# After first start: open http://<unraid-ip>:8080 — the device join token is
+# on the "Add Device" tab (also printed in the upsmond container log).
+
+services:
+  upsmond:
+    image: registry.ohhcloud.com/dlomm/esp32-ups-mon:latest
+    container_name: upsmond
+    restart: unless-stopped
+    ports:
+      - "8080:8080"
+    environment:
+      UPSMOND_VM_URL: http://victoriametrics:8428
+      # Point at the broker Home Assistant uses for live status + event timeline:
+      # UPSMOND_MQTT_URI: tcp://192.168.1.10:1883
+      # UPSMOND_MQTT_USER: mqtt-user
+      # UPSMOND_MQTT_PASS: mqtt-pass
+      # Protect the dashboard with a password:
+      # UPSMOND_ADMIN_PASS: change-me
+    volumes:
+      - /mnt/user/appdata/upsmond/data:/data
+    depends_on:
+      - victoriametrics
+
+  victoriametrics:
+    image: victoriametrics/victoria-metrics:v1.115.0
+    container_name: upsmond-vm
+    restart: unless-stopped
+    command:
+      - "-storageDataPath=/storage"
+      - "-retentionPeriod=2y"
+    volumes:
+      - /mnt/user/appdata/upsmond/victoria-metrics:/storage
+    # Uncomment to reach VictoriaMetrics directly (e.g. from Grafana):
+    # ports:
+    #   - "8428:8428"

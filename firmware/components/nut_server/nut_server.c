@@ -1,0 +1,261 @@
+// Read-only subset of the NUT (Network UPS Tools) upsd protocol.
+// Enough for upsmon and NAS/hypervisor NUT clients: LIST UPS, LIST VAR,
+// GET VAR, LOGIN/LOGOUT, USERNAME/PASSWORD (accepted, not checked — this is
+// a LAN monitoring device; upsmon requires the exchange to proceed).
+
+#include "nut_server.h"
+
+#include <string.h>
+#include <stdio.h>
+
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "esp_log.h"
+#include "esp_app_desc.h"
+#include "lwip/sockets.h"
+
+#include "app_cfg.h"
+#include "ups_core.h"
+
+static const char *TAG = "nut_server";
+
+#define NUT_PORT 3493
+#define UPS_NAME "ups"
+#define MAX_CLIENTS 4
+#define LINE_MAX 128
+
+typedef struct {
+    char name[32];
+    char value[64];
+} nut_var_t;
+
+// Build the NUT variable set from current state. Returns count.
+static int build_vars(nut_var_t *vars, int cap)
+{
+    ups_field_state_t st[UPS_F_MAX];
+    ups_core_get_state(st);
+    ups_info_t info;
+    ups_core_get_info(&info);
+    app_cfg_t cfg;
+    app_cfg_get(&cfg);
+
+    int n = 0;
+#define ADD(nm, fmt, ...) do { \
+    if (n < cap) { \
+        strlcpy(vars[n].name, nm, sizeof(vars[n].name)); \
+        snprintf(vars[n].value, sizeof(vars[n].value), fmt, ##__VA_ARGS__); \
+        n++; \
+    } } while (0)
+
+    // ups.status is the variable shutdown decisions hang on.
+    char status[32] = "";
+    bool ol = !st[UPS_F_AC_PRESENT].seen || st[UPS_F_AC_PRESENT].value != 0;
+    strlcat(status, ol ? "OL" : "OB", sizeof(status));
+    if (st[UPS_F_LOW_BATTERY].seen && st[UPS_F_LOW_BATTERY].value != 0)
+        strlcat(status, " LB", sizeof(status));
+    if (st[UPS_F_CHARGING].seen && st[UPS_F_CHARGING].value != 0)
+        strlcat(status, " CHRG", sizeof(status));
+    if (st[UPS_F_DISCHARGING].seen && st[UPS_F_DISCHARGING].value != 0)
+        strlcat(status, " DISCHRG", sizeof(status));
+    if (st[UPS_F_OVERLOAD].seen && st[UPS_F_OVERLOAD].value != 0)
+        strlcat(status, " OVER", sizeof(status));
+    if (st[UPS_F_NEED_REPLACEMENT].seen && st[UPS_F_NEED_REPLACEMENT].value != 0)
+        strlcat(status, " RB", sizeof(status));
+    ADD("ups.status", "%s", status);
+
+    ADD("ups.mfr", "%s", info.attached ? (info.manufacturer[0] ? info.manufacturer
+                                                               : info.vendor) : "Unknown");
+    ADD("ups.model", "%s", info.attached ? info.product : "Not attached");
+    if (info.serial[0]) ADD("ups.serial", "%s", info.serial);
+    ADD("device.type", "ups");
+    ADD("driver.name", "esp32-ups-mon");
+    ADD("driver.version", "%s", esp_app_get_description()->version);
+
+    if (st[UPS_F_BATTERY_PCT].seen)
+        ADD("battery.charge", "%.0f", st[UPS_F_BATTERY_PCT].value);
+    ADD("battery.charge.low", "20");
+    if (st[UPS_F_RUNTIME_S].seen)
+        ADD("battery.runtime", "%.0f", st[UPS_F_RUNTIME_S].value);
+    if (st[UPS_F_BATTERY_VOLTAGE].seen)
+        ADD("battery.voltage", "%.1f", st[UPS_F_BATTERY_VOLTAGE].value);
+    if (st[UPS_F_INPUT_VOLTAGE].seen)
+        ADD("input.voltage", "%.1f", st[UPS_F_INPUT_VOLTAGE].value);
+    if (st[UPS_F_INPUT_FREQ].seen)
+        ADD("input.frequency", "%.1f", st[UPS_F_INPUT_FREQ].value);
+    if (st[UPS_F_OUTPUT_VOLTAGE].seen)
+        ADD("output.voltage", "%.1f", st[UPS_F_OUTPUT_VOLTAGE].value);
+    if (st[UPS_F_OUTPUT_FREQ].seen)
+        ADD("output.frequency", "%.1f", st[UPS_F_OUTPUT_FREQ].value);
+    if (st[UPS_F_LOAD_PCT].seen)
+        ADD("ups.load", "%.0f", st[UPS_F_LOAD_PCT].value);
+    if (st[UPS_F_OUTPUT_WATTS].seen)
+        ADD("ups.realpower", "%.0f", st[UPS_F_OUTPUT_WATTS].value);
+    if (st[UPS_F_NOMINAL_POWER_W].seen)
+        ADD("ups.realpower.nominal", "%.0f", st[UPS_F_NOMINAL_POWER_W].value);
+    if (st[UPS_F_TEMPERATURE_C].seen)
+        ADD("ups.temperature", "%.1f", st[UPS_F_TEMPERATURE_C].value);
+#undef ADD
+    return n;
+}
+
+static void send_line(int sock, const char *line)
+{
+    send(sock, line, strlen(line), 0);
+    send(sock, "\n", 1, 0);
+}
+
+static void handle_command(int sock, char *line, bool *logged_in)
+{
+    char buf[192];
+
+    if (strcasecmp(line, "LIST UPS") == 0) {
+        app_cfg_t cfg;
+        app_cfg_get(&cfg);
+        send_line(sock, "BEGIN LIST UPS");
+        snprintf(buf, sizeof(buf), "UPS %s \"%s\"", UPS_NAME, cfg.device_name);
+        send_line(sock, buf);
+        send_line(sock, "END LIST UPS");
+        return;
+    }
+    if (strcasecmp(line, "LIST VAR " UPS_NAME) == 0) {
+        nut_var_t vars[32];
+        int n = build_vars(vars, 32);
+        send_line(sock, "BEGIN LIST VAR " UPS_NAME);
+        for (int i = 0; i < n; i++) {
+            snprintf(buf, sizeof(buf), "VAR " UPS_NAME " %s \"%s\"",
+                     vars[i].name, vars[i].value);
+            send_line(sock, buf);
+        }
+        send_line(sock, "END LIST VAR " UPS_NAME);
+        return;
+    }
+    if (strncasecmp(line, "GET VAR " UPS_NAME " ", 12 + strlen(UPS_NAME)) == 0) {
+        const char *want = strrchr(line, ' ') + 1;
+        nut_var_t vars[32];
+        int n = build_vars(vars, 32);
+        for (int i = 0; i < n; i++) {
+            if (strcmp(vars[i].name, want) == 0) {
+                snprintf(buf, sizeof(buf), "VAR " UPS_NAME " %s \"%s\"",
+                         vars[i].name, vars[i].value);
+                send_line(sock, buf);
+                return;
+            }
+        }
+        send_line(sock, "ERR VAR-NOT-SUPPORTED");
+        return;
+    }
+    if (strncasecmp(line, "GET UPSDESC ", 12) == 0) {
+        app_cfg_t cfg;
+        app_cfg_get(&cfg);
+        snprintf(buf, sizeof(buf), "UPSDESC " UPS_NAME " \"%s\"", cfg.device_name);
+        send_line(sock, buf);
+        return;
+    }
+    if (strncasecmp(line, "GET NUMLOGINS ", 14) == 0) {
+        send_line(sock, "NUMLOGINS " UPS_NAME " 1");
+        return;
+    }
+    if (strncasecmp(line, "USERNAME ", 9) == 0 ||
+        strncasecmp(line, "PASSWORD ", 9) == 0) {
+        send_line(sock, "OK");
+        return;
+    }
+    if (strncasecmp(line, "LOGIN", 5) == 0) {
+        *logged_in = true;
+        send_line(sock, "OK");
+        return;
+    }
+    if (strcasecmp(line, "LOGOUT") == 0) {
+        send_line(sock, "OK Goodbye");
+        return;
+    }
+    if (strcasecmp(line, "VER") == 0) {
+        snprintf(buf, sizeof(buf), "esp32-ups-mon %s (NUT compatible)",
+                 esp_app_get_description()->version);
+        send_line(sock, buf);
+        return;
+    }
+    if (strcasecmp(line, "STARTTLS") == 0) {
+        send_line(sock, "ERR FEATURE-NOT-SUPPORTED");
+        return;
+    }
+    send_line(sock, "ERR UNKNOWN-COMMAND");
+}
+
+static void client_task(void *arg)
+{
+    int sock = (int)(intptr_t)arg;
+    char line[LINE_MAX];
+    size_t pos = 0;
+    bool logged_in = false;
+
+    struct timeval tv = {.tv_sec = 120};
+    setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+
+    while (true) {
+        char c;
+        int r = recv(sock, &c, 1, 0);
+        if (r <= 0) break;
+        if (c == '\n') {
+            line[pos] = '\0';
+            // Strip trailing CR
+            if (pos > 0 && line[pos - 1] == '\r') line[pos - 1] = '\0';
+            if (line[0]) handle_command(sock, line, &logged_in);
+            pos = 0;
+        } else if (pos < LINE_MAX - 1) {
+            line[pos++] = c;
+        }
+    }
+    close(sock);
+    vTaskDelete(NULL);
+}
+
+static void server_task(void *arg)
+{
+    int listener = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
+    if (listener < 0) {
+        ESP_LOGE(TAG, "socket failed");
+        vTaskDelete(NULL);
+        return;
+    }
+    int opt = 1;
+    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &opt, sizeof(opt));
+
+    struct sockaddr_in addr = {
+        .sin_family = AF_INET,
+        .sin_port = htons(NUT_PORT),
+        .sin_addr.s_addr = htonl(INADDR_ANY),
+    };
+    if (bind(listener, (struct sockaddr *)&addr, sizeof(addr)) < 0 ||
+        listen(listener, 2) < 0) {
+        ESP_LOGE(TAG, "bind/listen failed");
+        close(listener);
+        vTaskDelete(NULL);
+        return;
+    }
+    ESP_LOGI(TAG, "NUT server listening on :%d (ups name '%s')", NUT_PORT, UPS_NAME);
+
+    while (true) {
+        int sock = accept(listener, NULL, NULL);
+        if (sock < 0) continue;
+
+        app_cfg_t cfg;
+        app_cfg_get(&cfg);
+        if (!cfg.nut_enabled) {
+            close(sock);
+            continue;
+        }
+        if (xTaskCreate(client_task, "nut_client", 4096, (void *)(intptr_t)sock,
+                        5, NULL) != pdPASS) {
+            close(sock);
+        }
+    }
+}
+
+esp_err_t nut_server_start(void)
+{
+    if (xTaskCreate(server_task, "nut_server", 4096, NULL, 5, NULL) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
+    return ESP_OK;
+}

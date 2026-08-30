@@ -1,0 +1,478 @@
+// Package api wires all HTTP routes: device-facing (ingest, checkin,
+// firmware download) and the admin fleet API + embedded web UI.
+package api
+
+import (
+	"crypto/subtle"
+	"encoding/json"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"upsmond/internal/ingest"
+	"upsmond/internal/store"
+	"upsmond/internal/vm"
+)
+
+type LiveProvider interface {
+	Live(device string) map[string]float64
+}
+
+type Server struct {
+	Store     *store.Store
+	VM        *vm.Client
+	Live      LiveProvider // may be nil (no MQTT configured)
+	DataDir   string
+	AdminPass string
+	Mux       *http.ServeMux
+}
+
+func New(s *store.Store, vmc *vm.Client, live LiveProvider, dataDir, adminPass string,
+	webFS fs.FS) *Server {
+	srv := &Server{
+		Store: s, VM: vmc, Live: live, DataDir: dataDir, AdminPass: adminPass,
+		Mux: http.NewServeMux(),
+	}
+
+	// Device-facing endpoints (Bearer join-token auth).
+	srv.Mux.HandleFunc("POST /api/v1/ingest", srv.deviceAuth(srv.handleIngest))
+	srv.Mux.HandleFunc("POST /api/v1/checkin", srv.deviceAuth(srv.handleCheckin))
+	srv.Mux.Handle("GET /firmware/", http.StripPrefix("/firmware/",
+		http.FileServer(http.Dir(filepath.Join(dataDir, "firmware")))))
+
+	// Admin API.
+	srv.Mux.HandleFunc("GET /api/v1/admin/devices", srv.adminAuth(srv.handleDevices))
+	srv.Mux.HandleFunc("GET /api/v1/admin/devices/{id}", srv.adminAuth(srv.handleDevice))
+	srv.Mux.HandleFunc("POST /api/v1/admin/devices/{id}/config", srv.adminAuth(srv.handleDeviceConfig))
+	srv.Mux.HandleFunc("DELETE /api/v1/admin/devices/{id}", srv.adminAuth(srv.handleDeviceDelete))
+	srv.Mux.HandleFunc("GET /api/v1/admin/profiles", srv.adminAuth(srv.handleProfiles))
+	srv.Mux.HandleFunc("POST /api/v1/admin/profiles", srv.adminAuth(srv.handleProfileSet))
+	srv.Mux.HandleFunc("GET /api/v1/admin/events", srv.adminAuth(srv.handleEvents))
+	srv.Mux.HandleFunc("GET /api/v1/admin/query", srv.adminAuth(srv.handleQuery))
+	srv.Mux.HandleFunc("GET /api/v1/admin/export", srv.adminAuth(srv.handleExport))
+	srv.Mux.HandleFunc("GET /api/v1/admin/join-token", srv.adminAuth(srv.handleJoinToken))
+	srv.Mux.HandleFunc("GET /api/v1/admin/firmware", srv.adminAuth(srv.handleFirmwareList))
+	srv.Mux.HandleFunc("POST /api/v1/admin/firmware", srv.adminAuth(srv.handleFirmwareUpload))
+	srv.Mux.HandleFunc("POST /api/v1/admin/rollout", srv.adminAuth(srv.handleRollout))
+
+	// Flasher manifest for ESP Web Tools.
+	srv.Mux.HandleFunc("GET /flash/manifest.json", srv.handleFlashManifest)
+
+	// Embedded web UI (fleet dashboard + flasher page).
+	srv.Mux.Handle("/", http.FileServerFS(webFS))
+
+	return srv
+}
+
+// ---------- middleware ----------
+
+func (s *Server) deviceAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
+		if subtle.ConstantTimeCompare([]byte(tok), []byte(s.Store.JoinToken())) != 1 {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		next(w, r)
+	}
+}
+
+func (s *Server) adminAuth(next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if s.AdminPass != "" {
+			_, pass, ok := r.BasicAuth()
+			if !ok || subtle.ConstantTimeCompare([]byte(pass), []byte(s.AdminPass)) != 1 {
+				w.Header().Set("WWW-Authenticate", `Basic realm="upsmond"`)
+				http.Error(w, "unauthorized", http.StatusUnauthorized)
+				return
+			}
+		}
+		next(w, r)
+	}
+}
+
+func writeJSON(w http.ResponseWriter, v any) {
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(v)
+}
+
+// ---------- device-facing ----------
+
+func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
+	device := r.Header.Get("X-Device-Id")
+	if device == "" {
+		http.Error(w, "missing X-Device-Id", http.StatusBadRequest)
+		return
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	if err != nil {
+		http.Error(w, "read error", http.StatusBadRequest)
+		return
+	}
+	recs, err := ingest.Decode(body, time.Now())
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if err := s.VM.Write(device, recs); err != nil {
+		// Storage down: don't ack, the device keeps the records.
+		http.Error(w, "storage unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	s.Store.Touch(device)
+	writeJSON(w, map[string]int{"acked": frameCount(body)})
+}
+
+// frameCount returns the record count claimed by the frame header (what the
+// device expects acked — including records we skipped as unknown fields).
+func frameCount(body []byte) int {
+	if len(body) < 8 {
+		return 0
+	}
+	return int(body[6]) | int(body[7])<<8
+}
+
+type checkinReq struct {
+	Device string `json:"device"`
+	Name   string `json:"name"`
+	FW     string `json:"fw"`
+	IP     string `json:"ip"`
+	store.Health
+	ConfigRev uint32         `json:"config_rev"`
+	UPS       *store.UPSInfo `json:"ups"`
+	OTAState  string         `json:"ota_state"`
+}
+
+func (s *Server) handleCheckin(w http.ResponseWriter, r *http.Request) {
+	var req checkinReq
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if req.Device == "" {
+		http.Error(w, "missing device", http.StatusBadRequest)
+		return
+	}
+	h := req.Health
+	h.OTAState = req.OTAState
+	var ups store.UPSInfo
+	if req.UPS != nil {
+		ups = *req.UPS
+	}
+	s.Store.Checkin(req.Device, req.Name, req.FW, req.IP, h, ups)
+
+	resp := map[string]any{}
+	cfg, rev := s.Store.EffectiveConfig(req.Device)
+	if len(cfg) > 0 && rev != req.ConfigRev {
+		resp["config"] = cfg
+		resp["config_rev"] = rev
+	}
+	if target := s.Store.OTATarget(req.Device); target != "" && target != req.FW &&
+		req.OTAState != "updating" {
+		if s.firmwareExists(target) {
+			resp["ota"] = map[string]string{
+				"version": target,
+				"url": fmt.Sprintf("http://%s/firmware/%s/ups_monitor.bin",
+					r.Host, target),
+			}
+		}
+	}
+	writeJSON(w, resp)
+}
+
+// ---------- admin ----------
+
+func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
+	devices := s.Store.ListDevices()
+	type row struct {
+		*store.Device
+		Online bool               `json:"online"`
+		Live   map[string]float64 `json:"live,omitempty"`
+	}
+	out := make([]row, 0, len(devices))
+	for _, d := range devices {
+		lr := row{Device: d, Online: time.Since(d.LastSeen) < 3*time.Minute}
+		if s.Live != nil {
+			lr.Live = s.Live.Live(d.ID)
+		}
+		out = append(out, lr)
+	}
+	writeJSON(w, out)
+}
+
+func (s *Server) handleDevice(w http.ResponseWriter, r *http.Request) {
+	d, ok := s.Store.Device(r.PathValue("id"))
+	if !ok {
+		http.Error(w, "not found", http.StatusNotFound)
+		return
+	}
+	cfg, rev := s.Store.EffectiveConfig(d.ID)
+	writeJSON(w, map[string]any{
+		"device": d, "effective_config": cfg, "config_rev": rev,
+		"ota_target": s.Store.OTATarget(d.ID),
+	})
+}
+
+func (s *Server) handleDeviceConfig(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name      *string        `json:"name"`
+		Group     *string        `json:"group"`
+		Profile   *string        `json:"profile"`
+		Overrides map[string]any `json:"overrides"`
+		TargetFW  *string        `json:"target_fw"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	id := r.PathValue("id")
+	if err := s.Store.UpdateDeviceConfig(id, req.Name, req.Group, req.Profile,
+		req.Overrides); err != nil {
+		http.Error(w, err.Error(), http.StatusNotFound)
+		return
+	}
+	if req.TargetFW != nil {
+		s.Store.SetDeviceTarget(id, *req.TargetFW)
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
+	s.Store.DeleteDevice(r.PathValue("id"))
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleProfiles(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, s.Store.ListProfiles())
+}
+
+func (s *Server) handleProfileSet(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Name     string         `json:"name"`
+		Settings map[string]any `json:"settings"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Name == "" {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if err := s.Store.SetProfile(req.Name, req.Settings); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleEvents(w http.ResponseWriter, r *http.Request) {
+	limit := 200
+	if n, err := strconv.Atoi(r.URL.Query().Get("limit")); err == nil && n > 0 {
+		limit = n
+	}
+	writeJSON(w, s.Store.Events(r.URL.Query().Get("device"), limit))
+}
+
+var metricRe = regexp.MustCompile(`^[a-z_]+$`)
+
+func (s *Server) handleQuery(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	metric, device := q.Get("metric"), q.Get("device")
+	if !metricRe.MatchString(metric) || device == "" {
+		http.Error(w, "bad metric/device", http.StatusBadRequest)
+		return
+	}
+	end := time.Now()
+	start := end.Add(-time.Hour)
+	if v, err := strconv.ParseInt(q.Get("start"), 10, 64); err == nil {
+		start = time.Unix(v, 0)
+	}
+	if v, err := strconv.ParseInt(q.Get("end"), 10, 64); err == nil {
+		end = time.Unix(v, 0)
+	}
+	step := end.Sub(start).Seconds() / 500
+	if step < 0.2 {
+		step = 0.2
+	}
+	promql := fmt.Sprintf(`ups_%s{device=%q}`, metric, device)
+	b, err := s.VM.QueryRange(promql, start, end, step)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.Write(b)
+}
+
+func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	metric, device := q.Get("metric"), q.Get("device")
+	if !metricRe.MatchString(metric) || device == "" {
+		http.Error(w, "bad metric/device", http.StatusBadRequest)
+		return
+	}
+	end := time.Now()
+	start := end.Add(-10 * time.Minute)
+	if v, err := strconv.ParseInt(q.Get("start"), 10, 64); err == nil {
+		start = time.Unix(v, 0)
+	}
+	if v, err := strconv.ParseInt(q.Get("end"), 10, 64); err == nil {
+		end = time.Unix(v, 0)
+	}
+	b, err := s.VM.Export("ups_"+metric, device, start, end)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusBadGateway)
+		return
+	}
+	w.Header().Set("Content-Type", "application/x-jsonlines")
+	w.Write(b)
+}
+
+func (s *Server) handleJoinToken(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]string{"join_token": s.Store.JoinToken()})
+}
+
+// ---------- firmware / OTA ----------
+
+var versionRe = regexp.MustCompile(`^[0-9A-Za-z._-]{1,40}$`)
+
+func (s *Server) firmwareDir() string { return filepath.Join(s.DataDir, "firmware") }
+
+func (s *Server) firmwareExists(version string) bool {
+	if !versionRe.MatchString(version) {
+		return false
+	}
+	_, err := os.Stat(filepath.Join(s.firmwareDir(), version, "ups_monitor.bin"))
+	return err == nil
+}
+
+func (s *Server) handleFirmwareList(w http.ResponseWriter, r *http.Request) {
+	entries, _ := os.ReadDir(s.firmwareDir())
+	type fw struct {
+		Version string `json:"version"`
+		Size    int64  `json:"size"`
+		Rollout bool   `json:"rollout"`
+	}
+	var out []fw
+	for _, e := range entries {
+		if !e.IsDir() {
+			continue
+		}
+		st, err := os.Stat(filepath.Join(s.firmwareDir(), e.Name(), "ups_monitor.bin"))
+		if err != nil {
+			continue
+		}
+		out = append(out, fw{Version: e.Name(), Size: st.Size()})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Version > out[j].Version })
+	rollout := s.Store.RolloutVersion()
+	for i := range out {
+		out[i].Rollout = out[i].Version == rollout
+	}
+	writeJSON(w, map[string]any{"firmware": out, "rollout": rollout})
+}
+
+func (s *Server) handleFirmwareUpload(w http.ResponseWriter, r *http.Request) {
+	version := r.URL.Query().Get("version")
+	if !versionRe.MatchString(version) {
+		http.Error(w, "bad version", http.StatusBadRequest)
+		return
+	}
+	name := r.URL.Query().Get("file")
+	if name == "" {
+		name = "ups_monitor.bin"
+	}
+	allowed := map[string]bool{
+		"ups_monitor.bin": true, "bootloader.bin": true,
+		"partition-table.bin": true, "ota_data_initial.bin": true,
+		"merged.bin": true,
+	}
+	if !allowed[name] {
+		http.Error(w, "bad file name", http.StatusBadRequest)
+		return
+	}
+	dir := filepath.Join(s.firmwareDir(), version)
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	f, err := os.Create(filepath.Join(dir, name))
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	defer f.Close()
+	if _, err := io.Copy(f, io.LimitReader(r.Body, 8<<20)); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleRollout(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Version string `json:"version"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if req.Version != "" && !s.firmwareExists(req.Version) {
+		http.Error(w, "unknown firmware version", http.StatusBadRequest)
+		return
+	}
+	s.Store.SetRollout(req.Version)
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+// ESP Web Tools manifest: latest firmware, full factory image if parts exist.
+func (s *Server) handleFlashManifest(w http.ResponseWriter, r *http.Request) {
+	entries, _ := os.ReadDir(s.firmwareDir())
+	var versions []string
+	for _, e := range entries {
+		if e.IsDir() && s.firmwareExists(e.Name()) {
+			versions = append(versions, e.Name())
+		}
+	}
+	if len(versions) == 0 {
+		http.Error(w, "no firmware uploaded yet", http.StatusNotFound)
+		return
+	}
+	sort.Strings(versions)
+	latest := versions[len(versions)-1]
+	dir := filepath.Join(s.firmwareDir(), latest)
+
+	var parts []map[string]any
+	if _, err := os.Stat(filepath.Join(dir, "merged.bin")); err == nil {
+		parts = []map[string]any{
+			{"path": "/firmware/" + latest + "/merged.bin", "offset": 0},
+		}
+	} else {
+		// ESP32-S3 standard offsets.
+		add := func(name string, offset int) {
+			if _, err := os.Stat(filepath.Join(dir, name)); err == nil {
+				parts = append(parts, map[string]any{
+					"path": "/firmware/" + latest + "/" + name, "offset": offset,
+				})
+			}
+		}
+		add("bootloader.bin", 0x0)
+		add("partition-table.bin", 0x8000)
+		add("ota_data_initial.bin", 0xf000)
+		add("ups_monitor.bin", 0x20000)
+	}
+
+	writeJSON(w, map[string]any{
+		"name":             "ESP32 UPS Monitor",
+		"version":          latest,
+		"new_install_prompt_erase": true,
+		"builds": []map[string]any{
+			{"chipFamily": "ESP32-S3", "parts": parts},
+		},
+	})
+}

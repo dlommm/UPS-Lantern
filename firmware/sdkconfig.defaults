@@ -1,0 +1,37 @@
+CONFIG_IDF_TARGET="esp32s3"
+
+# Flash / partitions (8 MB boards; N16 boards can bump this)
+CONFIG_ESPTOOLPY_FLASHSIZE_8MB=y
+CONFIG_PARTITION_TABLE_CUSTOM=y
+CONFIG_PARTITION_TABLE_CUSTOM_FILENAME="partitions.csv"
+
+# PSRAM — octal for N8R8/N16R8 boards; switch to QUAD for R2 boards (docs/hardware.md)
+CONFIG_SPIRAM=y
+CONFIG_SPIRAM_MODE_OCT=y
+CONFIG_SPIRAM_SPEED_80M=y
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+CONFIG_SPIRAM_MALLOC_RESERVE_INTERNAL=32768
+
+# 1 ms tick for fine-grained timing
+CONFIG_FREERTOS_HZ=1000
+
+# Crash forensics: coredump to flash, uploaded to server on reconnect
+CONFIG_ESP_COREDUMP_ENABLE_TO_FLASH=y
+CONFIG_ESP_COREDUMP_DATA_FORMAT_ELF=y
+CONFIG_ESP_COREDUMP_CHECKSUM_CRC32=y
+
+# HTTP server: larger headers for browser requests
+CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024
+CONFIG_HTTPD_MAX_URI_LEN=512
+
+# mbedTLS certificate bundle for HTTPS (OTA, MQTT TLS)
+CONFIG_MBEDTLS_CERTIFICATE_BUNDLE=y
+
+# OTA from the LAN management server (plain http allowed; images are versioned)
+CONFIG_ESP_HTTPS_OTA_ALLOW_HTTP=y
+# Roll back automatically if a new image crashes before confirming itself
+CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
+
+# Watchdog on by default; panics reboot (after coredump)
+CONFIG_ESP_TASK_WDT_INIT=y
+CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y

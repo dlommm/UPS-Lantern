@@ -1,0 +1,40 @@
+<?xml version="1.0"?>
+<Container version="2">
+  <Name>upsmond</Name>
+  <Repository>registry.ohhcloud.com/dlomm/esp32-ups-mon:latest</Repository>
+  <Registry>https://registry.ohhcloud.com</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
+  <Support>https://gitlab.ohhcloud.com/dlomm/esp32-ups-mon</Support>
+  <Project>https://gitlab.ohhcloud.com/dlomm/esp32-ups-mon</Project>
+  <Overview>
+    Fleet management server for ESP32-S3 UPS monitors: live dashboard,
+    sub-second power history (VictoriaMetrics), bulk config push, OTA updates,
+    and a browser-based installer for new boards. Pair with the
+    victoria-metrics container (or point UPSMOND_VM_URL at an existing one).
+  </Overview>
+  <Category>Tools: HomeAutomation:</Category>
+  <WebUI>http://[IP]:[PORT:8080]/</WebUI>
+  <Icon>https://raw.githubusercontent.com/selfhst/icons/main/png/home-assistant.png</Icon>
+  <Config Name="WebUI Port" Target="8080" Default="8080" Mode="tcp"
+          Description="Fleet dashboard + device API" Type="Port" Display="always"
+          Required="true" Mask="false">8080</Config>
+  <Config Name="Data" Target="/data" Default="/mnt/user/appdata/upsmond" Mode="rw"
+          Description="Registry, events, firmware images, join token" Type="Path"
+          Display="always" Required="true" Mask="false">/mnt/user/appdata/upsmond</Config>
+  <Config Name="VictoriaMetrics URL" Target="UPSMOND_VM_URL"
+          Default="http://192.168.1.100:8428" Mode=""
+          Description="Base URL of a VictoriaMetrics instance for time-series storage"
+          Type="Variable" Display="always" Required="true" Mask="false">http://192.168.1.100:8428</Config>
+  <Config Name="MQTT Broker URI" Target="UPSMOND_MQTT_URI" Default="" Mode=""
+          Description="Optional: tcp://broker:1883 (same broker Home Assistant uses) for live status + event timeline"
+          Type="Variable" Display="always" Required="false" Mask="false"/>
+  <Config Name="MQTT Username" Target="UPSMOND_MQTT_USER" Default="" Mode=""
+          Description="" Type="Variable" Display="advanced" Required="false" Mask="false"/>
+  <Config Name="MQTT Password" Target="UPSMOND_MQTT_PASS" Default="" Mode=""
+          Description="" Type="Variable" Display="advanced" Required="false" Mask="true"/>
+  <Config Name="Admin Password" Target="UPSMOND_ADMIN_PASS" Default="" Mode=""
+          Description="Optional: protects the dashboard with basic auth"
+          Type="Variable" Display="always" Required="false" Mask="true"/>
+</Container>
