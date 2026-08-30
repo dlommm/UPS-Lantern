@@ -4,7 +4,7 @@
 
 #define MAX_LOCAL_USAGES 32
 #define MAX_COLLECTION_DEPTH 8
-#define MAX_REPORT_IDS 24
+#define MAX_REPORT_IDS 64 // CyberPower descriptors use 37+ report IDs
 
 // Running bit position per (report_id, rtype) while walking the descriptor.
 typedef struct {
@@ -19,7 +19,22 @@ typedef struct {
     uint8_t report_size;
     uint8_t report_count;
     int8_t unit_exp;
+    uint32_t unit;
 } hid_globals_t;
+
+// HID SI units carry an implicit base exponent (Power Device class usage):
+// volts are defined as 1e-7 V, amps 1e-2 A, watts 1e-7 W. The declared
+// Unit Exponent is relative to that base — without this offset CyberPower
+// voltages parse as billions.
+static int8_t unit_base_exp(uint32_t unit)
+{
+    switch (unit) {
+    case 0x00F0D121: return -7; // volt
+    case 0x00100001: return -2; // ampere
+    case 0x0000D121: return -7; // watt
+    default: return 0;          // Hz, seconds, Kelvin, %, unitless
+    }
+}
 
 static int8_t nibble_exp(uint32_t raw)
 {
@@ -123,6 +138,7 @@ int hid_rd_parse(const uint8_t *desc, size_t len, hid_rd_t *out)
             case 0x1: g.log_min = item_signed(data, size); break;
             case 0x2: g.log_max = item_signed(data, size); break;
             case 0x5: g.unit_exp = nibble_exp(item_unsigned(data, size)); break;
+            case 0x6: g.unit = item_unsigned(data, size); break;
             case 0x7: g.report_size = (uint8_t)item_unsigned(data, size); break;
             case 0x8:
                 report_id = (uint8_t)item_unsigned(data, size);
@@ -158,11 +174,13 @@ int hid_rd_parse(const uint8_t *desc, size_t len, hid_rd_t *out)
             case 0x8:   // Input
             case 0xB: { // Feature
                 hid_rtype_t rt = (tag == 0x8) ? HID_RTYPE_INPUT : HID_RTYPE_FEATURE;
-                uint32_t flags = item_unsigned(data, size);
-                bool is_const = flags & 0x01;
+                (void)item_unsigned(data, size);
+                // NOTE: the Constant flag is deliberately ignored — CyberPower
+                // marks real data fields Constant. Padding is filtered by
+                // having no usage instead (matches NUT's behavior).
 
                 report_pos_t *pos = get_pos(pos_tab, MAX_REPORT_IDS, report_id);
-                if (!pos) return -1;
+                if (!pos) break; // out of table slots: skip, don't abort
 
                 uint16_t ctx = 0;
                 for (int d = coll_depth - 1; d >= 0; d--) {
@@ -176,7 +194,7 @@ int hid_rd_parse(const uint8_t *desc, size_t len, hid_rd_t *out)
                         u = usage_min + n;
                     else if (n_local > 0) u = local_usages[n_local - 1];
 
-                    if (!is_const && u != 0 && out->nfields < HID_MAX_FIELDS) {
+                    if (u != 0 && out->nfields < HID_MAX_FIELDS) {
                         hid_field_t *f = &out->fields[out->nfields++];
                         f->usage_page = (uint16_t)(u >> 16);
                         f->usage = (uint16_t)(u & 0xFFFF);
@@ -187,7 +205,7 @@ int hid_rd_parse(const uint8_t *desc, size_t len, hid_rd_t *out)
                         f->bit_size = g.report_size;
                         f->log_min = g.log_min;
                         f->log_max = g.log_max;
-                        f->unit_exp = g.unit_exp;
+                        f->unit_exp = g.unit_exp + unit_base_exp(g.unit);
                     }
                     pos->bits[rt] += g.report_size;
                 }
