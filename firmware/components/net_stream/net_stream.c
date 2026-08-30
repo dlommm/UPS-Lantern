@@ -11,6 +11,9 @@
 #include "esp_http_client.h"
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
+#include "esp_core_dump.h"
+#include "esp_partition.h"
+#include "esp_heap_caps.h"
 #include "cJSON.h"
 
 #include "app_cfg.h"
@@ -332,14 +335,70 @@ static void do_checkin(const app_cfg_t *cfg, uint32_t *config_rev)
     free(payload);
 }
 
+// Upload a stored crash coredump to the server once, then erase it so the
+// fleet gets crash forensics without a serial cable.
+static void maybe_upload_coredump(const app_cfg_t *cfg)
+{
+    size_t addr = 0, size = 0;
+    if (esp_core_dump_image_get(&addr, &size) != ESP_OK || size == 0) return;
+
+    const esp_partition_t *part = esp_partition_find_first(
+        ESP_PARTITION_TYPE_DATA, ESP_PARTITION_SUBTYPE_DATA_COREDUMP, NULL);
+    if (!part || size > part->size) return;
+
+    uint8_t *buf = heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!buf) buf = malloc(size);
+    if (!buf) return;
+    if (esp_partition_read(part, 0, buf, size) != ESP_OK) {
+        free(buf);
+        return;
+    }
+
+    char url[192], auth[96];
+    snprintf(url, sizeof(url), "%s/api/v1/coredump", cfg->server_url);
+    snprintf(auth, sizeof(auth), "Bearer %s", cfg->server_token);
+    esp_http_client_config_t hc = {
+        .url = url,
+        .method = HTTP_METHOD_POST,
+        .timeout_ms = 30000,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+    };
+    esp_http_client_handle_t client = esp_http_client_init(&hc);
+    if (!client) {
+        free(buf);
+        return;
+    }
+    esp_http_client_set_header(client, "Content-Type", "application/octet-stream");
+    esp_http_client_set_header(client, "Authorization", auth);
+    esp_http_client_set_header(client, "X-Device-Id", cfg->hostname);
+    esp_http_client_set_header(client, "X-Firmware-Version",
+                               esp_app_get_description()->version);
+
+    if (esp_http_client_open(client, size) == ESP_OK &&
+        esp_http_client_write(client, (char *)buf, size) == (int)size) {
+        esp_http_client_fetch_headers(client);
+        if (esp_http_client_get_status_code(client) == 200) {
+            ESP_LOGI(TAG, "coredump (%u bytes) uploaded, erasing", (unsigned)size);
+            esp_core_dump_image_erase();
+        }
+    }
+    esp_http_client_cleanup(client);
+    free(buf);
+}
+
 static void checkin_task(void *arg)
 {
     uint32_t config_rev = 0;
+    bool coredump_checked = false;
     while (true) {
         app_cfg_t cfg;
         app_cfg_get(&cfg);
         if (cfg.server_url[0] != '\0' && net_wifi_is_connected()) {
             do_checkin(&cfg, &config_rev);
+            if (!coredump_checked && s_stats.checkins_ok > 0) {
+                coredump_checked = true;
+                maybe_upload_coredump(&cfg);
+            }
             vTaskDelay(pdMS_TO_TICKS(60000));
         } else {
             // Not ready yet — poll cheaply so the first check-in happens

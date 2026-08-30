@@ -64,7 +64,12 @@ border:1px solid var(--line);border-radius:.5rem;padding:.6rem 1.1rem;font-size:
 
 <section id="tab-status">
   <div class="card"><h2>UPS</h2>
-    <div id="upsBox" class="muted">No UPS detected yet — USB monitoring arrives in a later firmware milestone.</div>
+    <div id="upsBox" class="muted">No UPS detected.</div>
+    <div id="upsVals" class="grid" style="margin-top:.8rem"></div>
+    <div id="upsCtl" class="hidden" style="margin-top:.6rem">
+      <button class="btn ghost" id="testBtn">Run self-test</button>
+      <button class="btn ghost" id="beeperBtn">Beeper: –</button>
+    </div>
   </div>
   <div class="card"><h2>Device</h2>
     <div class="grid">
@@ -216,6 +221,23 @@ async function refresh(){
     $('sysVer').textContent='v'+s.fw_version;
     $('sysMinHeap').textContent=kb(s.heap_min);
     $('sysPsram').textContent=kb(s.psram_free);
+    if(s.ups){
+      $('upsBox').textContent=`${s.ups.manufacturer} ${s.ups.product} (${s.ups.usb_id})`;
+      const units={input_voltage:'V',output_voltage:'V',input_frequency:'Hz',
+        output_frequency:'Hz',load_percent:'%',output_watts:'W',
+        nominal_power_watts:'W',battery_percent:'%',runtime_seconds:'s',
+        battery_voltage:'V',temperature_c:'°C',energy_wh:'Wh'};
+      $('upsVals').innerHTML=Object.entries(s.ups.values||{}).map(([k,v])=>
+        `<div class="stat"><div class="v">${Math.round(v*10)/10}${units[k]||''}</div>
+         <div class="k">${k.replaceAll('_',' ')}</div></div>`).join('');
+      $('upsCtl').classList.remove('hidden');
+      window._beeper=s.ups.beeper;
+      $('beeperBtn').textContent='Beeper: '+(s.ups.beeper===1?'on':s.ups.beeper===0?'off':'–');
+    }else{
+      $('upsBox').textContent='No UPS detected.';
+      $('upsVals').innerHTML='';
+      $('upsCtl').classList.add('hidden');
+    }
   }catch(e){/* device rebooting or unreachable */}
 }
 setInterval(refresh,2000);refresh();
@@ -298,6 +320,19 @@ $('txSave').onclick=async()=>{
     await api('config',{method:'POST',body:JSON.stringify({wifi_tx_dbm:+$('cfgTx').value})});
     toast('TX power applied');
   }catch(e){toast('Save failed')}
+};
+
+$('testBtn').onclick=async()=>{
+  if(!confirm('Run a quick battery self-test?'))return;
+  try{await api('ups/test',{method:'POST',body:'{}'});toast('Self-test started')}
+  catch(e){toast('Self-test failed')}
+};
+$('beeperBtn').onclick=async()=>{
+  const enable=window._beeper!==1;
+  try{
+    await api('ups/beeper',{method:'POST',body:JSON.stringify({enable})});
+    toast('Beeper '+(enable?'enabled':'disabled'));
+  }catch(e){toast('Beeper change failed')}
 };
 
 $('rebootBtn').onclick=async()=>{try{await api('reboot',{method:'POST'});toast('Rebooting…')}catch(e){}};

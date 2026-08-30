@@ -8,6 +8,7 @@
 #include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_timer.h"
+#include "nvs.h"
 
 static const char *TAG = "ups_core";
 
@@ -37,6 +38,7 @@ static const char *s_field_names[UPS_F_MAX] = {
     [UPS_F_OVERLOAD] = "overload",
     [UPS_F_NEED_REPLACEMENT] = "battery_needs_replacement",
     [UPS_F_SHUTDOWN_IMMINENT] = "shutdown_imminent",
+    [UPS_F_ENERGY_WH] = "energy_wh",
 };
 
 static ups_field_state_t s_state[UPS_F_MAX];
@@ -53,6 +55,13 @@ static uint32_t s_dropped;
 static ups_change_cb_t s_subs[MAX_SUBS];
 static void *s_sub_args[MAX_SUBS];
 static int s_nsubs;
+
+static void energy_restore(void);
+static void energy_integrate(float watts, int64_t now_us);
+static double s_energy_wh;
+static double s_energy_saved_wh;
+static float s_last_watts = -1;
+static int64_t s_last_watts_us;
 
 esp_err_t ups_core_init(void)
 {
@@ -71,8 +80,11 @@ esp_err_t ups_core_init(void)
     if (!s_ring) return ESP_ERR_NO_MEM;
 
     memset(s_state, 0, sizeof(s_state));
-    ESP_LOGI(TAG, "ring buffer ready: %u records (%u KB)", (unsigned)s_ring_cap,
-             (unsigned)(s_ring_cap * sizeof(ups_record_t) / 1024));
+    energy_restore();
+    ESP_LOGI(TAG, "ring buffer ready: %u records (%u KB), energy=%u Wh",
+             (unsigned)s_ring_cap,
+             (unsigned)(s_ring_cap * sizeof(ups_record_t) / 1024),
+             (unsigned)s_energy_wh);
     return ESP_OK;
 }
 
@@ -108,6 +120,48 @@ static void ring_make_room(void)
              (unsigned)removed, (unsigned)s_dropped);
 }
 
+// --- Energy accumulation: Wh = ∫ watts dt, integrated on every watts
+// reading (not only changes), persisted to NVS every 10 Wh. ---
+static void energy_persist(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("ups_energy", NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_u32(h, "wh", (uint32_t)s_energy_wh);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+    s_energy_saved_wh = s_energy_wh;
+}
+
+static void energy_restore(void)
+{
+    nvs_handle_t h;
+    if (nvs_open("ups_energy", NVS_READONLY, &h) == ESP_OK) {
+        uint32_t wh;
+        if (nvs_get_u32(h, "wh", &wh) == ESP_OK) {
+            s_energy_wh = s_energy_saved_wh = wh;
+        }
+        nvs_close(h);
+    }
+}
+
+// Called (outside the state lock) for every OUTPUT_WATTS reading.
+static void energy_integrate(float watts, int64_t now_us)
+{
+    if (s_last_watts >= 0 && now_us > s_last_watts_us) {
+        int64_t dt = now_us - s_last_watts_us;
+        if (dt < 3600LL * 1000000) { // ignore absurd gaps (clock issues)
+            s_energy_wh += (double)s_last_watts * dt / 3.6e9;
+        }
+    }
+    s_last_watts = watts;
+    s_last_watts_us = now_us;
+
+    float whole = (float)(uint64_t)s_energy_wh;
+    ups_core_submit(UPS_F_ENERGY_WH, whole);
+    if (s_energy_wh - s_energy_saved_wh >= 10.0) energy_persist();
+}
+
 void ups_core_submit(ups_field_t field, float value)
 {
     if (field >= UPS_F_MAX) return;
@@ -140,6 +194,10 @@ void ups_core_submit(ups_field_t field, float value)
     for (int i = 0; i < nsubs; i++) {
         subs[i](field, value, now, sub_args[i]);
     }
+
+    // Energy integrates on every watts reading (safe here: lock released,
+    // and the recursive submit targets a different field).
+    if (field == UPS_F_OUTPUT_WATTS) energy_integrate(value, now);
 }
 
 void ups_core_set_info(const ups_info_t *info)

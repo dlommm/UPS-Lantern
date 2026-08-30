@@ -17,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	"upsmond/internal/alerts"
 	"upsmond/internal/ingest"
 	"upsmond/internal/store"
 	"upsmond/internal/vm"
@@ -34,6 +35,7 @@ type Server struct {
 	AdminPass string
 	Mux       *http.ServeMux
 	LogDump   func() []byte // recent server log (may be nil)
+	Alerts    *alerts.Notifier
 }
 
 func New(s *store.Store, vmc *vm.Client, live LiveProvider, dataDir, adminPass string,
@@ -46,6 +48,7 @@ func New(s *store.Store, vmc *vm.Client, live LiveProvider, dataDir, adminPass s
 	// Device-facing endpoints (Bearer join-token auth).
 	srv.Mux.HandleFunc("POST /api/v1/ingest", srv.deviceAuth(srv.handleIngest))
 	srv.Mux.HandleFunc("POST /api/v1/checkin", srv.deviceAuth(srv.handleCheckin))
+	srv.Mux.HandleFunc("POST /api/v1/coredump", srv.deviceAuth(srv.handleCoredumpUpload))
 	srv.Mux.Handle("GET /firmware/", http.StripPrefix("/firmware/",
 		http.FileServer(http.Dir(filepath.Join(dataDir, "firmware")))))
 
@@ -61,6 +64,11 @@ func New(s *store.Store, vmc *vm.Client, live LiveProvider, dataDir, adminPass s
 	srv.Mux.HandleFunc("GET /api/v1/admin/export", srv.adminAuth(srv.handleExport))
 	srv.Mux.HandleFunc("GET /api/v1/admin/join-token", srv.adminAuth(srv.handleJoinToken))
 	srv.Mux.HandleFunc("GET /api/v1/admin/logs", srv.adminAuth(srv.handleLogs))
+	srv.Mux.HandleFunc("GET /api/v1/admin/coredumps", srv.adminAuth(srv.handleCoredumpList))
+	srv.Mux.HandleFunc("GET /api/v1/admin/coredumps/{name}", srv.adminAuth(srv.handleCoredumpGet))
+	srv.Mux.HandleFunc("GET /api/v1/admin/alerts", srv.adminAuth(srv.handleAlertsGet))
+	srv.Mux.HandleFunc("POST /api/v1/admin/alerts", srv.adminAuth(srv.handleAlertsSet))
+	srv.Mux.HandleFunc("POST /api/v1/admin/alerts/test", srv.adminAuth(srv.handleAlertsTest))
 	srv.Mux.HandleFunc("GET /api/v1/admin/wifi", srv.adminAuth(srv.handleWiFiList))
 	srv.Mux.HandleFunc("POST /api/v1/admin/wifi", srv.adminAuth(srv.handleWiFiSet))
 	srv.Mux.HandleFunc("GET /api/v1/admin/firmware", srv.adminAuth(srv.handleFirmwareList))
@@ -344,6 +352,105 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleJoinToken(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"join_token": s.Store.JoinToken()})
+}
+
+// ---------- coredumps ----------
+
+var coredumpNameRe = regexp.MustCompile(`^[A-Za-z0-9._-]{1,80}\.elf$`)
+
+func (s *Server) coredumpDir() string { return filepath.Join(s.DataDir, "coredumps") }
+
+func (s *Server) handleCoredumpUpload(w http.ResponseWriter, r *http.Request) {
+	device := r.Header.Get("X-Device-Id")
+	if device == "" {
+		http.Error(w, "missing X-Device-Id", http.StatusBadRequest)
+		return
+	}
+	data, err := io.ReadAll(io.LimitReader(r.Body, 512<<10))
+	if err != nil || len(data) == 0 {
+		http.Error(w, "read error", http.StatusBadRequest)
+		return
+	}
+	if err := os.MkdirAll(s.coredumpDir(), 0o755); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	fw := r.Header.Get("X-Firmware-Version")
+	name := fmt.Sprintf("%s-%s-%d.elf", device, fw, time.Now().Unix())
+	if !coredumpNameRe.MatchString(name) {
+		name = fmt.Sprintf("device-%d.elf", time.Now().Unix())
+	}
+	if err := os.WriteFile(filepath.Join(s.coredumpDir(), name), data, 0o644); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	s.Store.AddEvent(device, "coredump_uploaded",
+		fmt.Sprintf("%d KB crash dump (fw %s)", len(data)/1024, fw))
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleCoredumpList(w http.ResponseWriter, r *http.Request) {
+	entries, _ := os.ReadDir(s.coredumpDir())
+	type cd struct {
+		Name string    `json:"name"`
+		Size int64     `json:"size"`
+		Time time.Time `json:"time"`
+	}
+	out := []cd{}
+	for _, e := range entries {
+		info, err := e.Info()
+		if err != nil {
+			continue
+		}
+		out = append(out, cd{Name: e.Name(), Size: info.Size(), Time: info.ModTime()})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Time.After(out[j].Time) })
+	writeJSON(w, out)
+}
+
+func (s *Server) handleCoredumpGet(w http.ResponseWriter, r *http.Request) {
+	name := r.PathValue("name")
+	if !coredumpNameRe.MatchString(name) {
+		http.Error(w, "bad name", http.StatusBadRequest)
+		return
+	}
+	w.Header().Set("Content-Disposition", "attachment; filename="+name)
+	http.ServeFile(w, r, filepath.Join(s.coredumpDir(), name))
+}
+
+// ---------- alerts ----------
+
+func (s *Server) handleAlertsGet(w http.ResponseWriter, r *http.Request) {
+	if s.Alerts == nil {
+		http.Error(w, "alerts unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, s.Alerts.Config())
+}
+
+func (s *Server) handleAlertsSet(w http.ResponseWriter, r *http.Request) {
+	if s.Alerts == nil {
+		http.Error(w, "alerts unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	var cfg alerts.Config
+	if err := json.NewDecoder(io.LimitReader(r.Body, 16<<10)).Decode(&cfg); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if err := s.Alerts.SetConfig(cfg); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
+}
+
+func (s *Server) handleAlertsTest(w http.ResponseWriter, r *http.Request) {
+	if s.Alerts == nil {
+		http.Error(w, "alerts unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	writeJSON(w, s.Alerts.Test())
 }
 
 func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {

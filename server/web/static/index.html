@@ -37,6 +37,29 @@
 
 <section id="tab-events" class="hidden">
   <div class="card"><h2>Event timeline</h2><ul class="events" id="eventList"></ul></div>
+  <div class="card"><h2>Alert notifications</h2>
+    <p class="muted">Fires on power loss/restore, low battery, shutdown imminent,
+    overload, brownout, device offline/online, and crash uploads.
+    Configure any subset:</p>
+    <div class="row">
+      <div><label>Webhook URL (POST JSON)</label><input id="alWebhook"></div>
+      <div><label>ntfy topic URL</label><input id="alNtfy" placeholder="https://ntfy.sh/my-ups"></div>
+    </div>
+    <div class="row">
+      <div><label>Pushover app token</label><input id="alPoToken"></div>
+      <div><label>Pushover user key</label><input id="alPoUser"></div>
+    </div>
+    <div class="row">
+      <div><label>Telegram bot token</label><input id="alTgToken"></div>
+      <div><label>Telegram chat ID</label><input id="alTgChat"></div>
+    </div>
+    <button class="btn" id="alSave">Save alerts</button>
+    <button class="btn ghost" id="alTest">Send test notification</button>
+    <span id="alResult" class="muted"></span>
+  </div>
+  <div class="card"><h2>Crash reports</h2>
+    <div id="cdList" class="muted">Loading…</div>
+  </div>
   <div class="card"><h2>Server log</h2>
     <button class="btn ghost" id="srvLogRefresh">Refresh</button>
     <button class="btn ghost" id="srvLogDownload">Download</button>

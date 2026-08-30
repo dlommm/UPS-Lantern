@@ -76,6 +76,8 @@ type WiFiNetwork struct {
 type Store struct {
 	mu        sync.Mutex
 	dir       string
+	// EventHook, when set, is called (outside the lock) for every AddEvent.
+	EventHook func(Event) `json:"-"`
 	Devices   map[string]*Device  `json:"devices"`
 	Profiles  map[string]*Profile `json:"profiles"`
 	Rollout   string              `json:"rollout_fw"` // fleet-wide target firmware version
@@ -345,15 +347,18 @@ func (s *Store) SetWiFi(list []WiFiNetwork) error {
 
 // AddEvent appends to the timeline (bounded at 5000 entries).
 func (s *Store) AddEvent(device, kind, detail string) {
+	ev := Event{TS: time.Now().UTC(), Device: device, Kind: kind, Detail: detail}
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	s.events = append(s.events, Event{
-		TS: time.Now().UTC(), Device: device, Kind: kind, Detail: detail,
-	})
+	s.events = append(s.events, ev)
 	if len(s.events) > 5000 {
 		s.events = s.events[len(s.events)-5000:]
 	}
 	_ = s.persistEvents()
+	hook := s.EventHook
+	s.mu.Unlock()
+	if hook != nil {
+		hook(ev)
+	}
 }
 
 func (s *Store) Events(device string, limit int) []Event {

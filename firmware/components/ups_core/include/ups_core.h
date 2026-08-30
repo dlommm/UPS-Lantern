@@ -30,6 +30,8 @@ typedef enum {
     UPS_F_OVERLOAD,
     UPS_F_NEED_REPLACEMENT,
     UPS_F_SHUTDOWN_IMMINENT,
+    // Derived on-device: integral of output watts (persisted across reboots).
+    UPS_F_ENERGY_WH,
     UPS_F_MAX,
 } ups_field_t;
 

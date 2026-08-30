@@ -46,11 +46,14 @@ typedef struct {
     float nominal_w;
     float load_pct;
     bool have_nominal, have_load;
+    int beeper; // cached: 1 enabled, 0 disabled, -1 unknown
 } ups_dev_t;
 
 static ups_dev_t s_ups;
 static SemaphoreHandle_t s_dev_lock;
 static TaskHandle_t s_poll_task;
+
+static void beeper_refresh(void);
 
 // Connected-device events are handed to this queue: the HID driver invokes
 // its callback from its own task, and opening/descriptor fetches block on
@@ -366,6 +369,7 @@ static void handle_device_connected(hid_host_device_handle_t dev)
              s_ups.has_direct_watts ? "yes" : "derived");
 
     hid_host_device_start(dev);
+    beeper_refresh();
 }
 
 static void attach_task(void *arg)
@@ -430,6 +434,129 @@ esp_err_t ups_hid_start(void)
     xTaskCreate(poll_task, "ups_poll", 6144, NULL, 8, &s_poll_task);
     ESP_LOGI(TAG, "USB host ready, waiting for UPS");
     return ESP_OK;
+}
+
+// ---------- UPS control (writable HID Power Device features) ----------
+
+// PDC-defined values for the writable control usages.
+#define TEST_QUICK 1
+#define TEST_DEEP 2
+#define BEEPER_DISABLED 1
+#define BEEPER_ENABLED 2
+
+// Find a feature field by (page, usage); returns a copy. Lock held by caller.
+static bool find_feature(uint16_t page, uint16_t usage, hid_field_t *out)
+{
+    for (size_t i = 0; i < s_ups.rd.nfields; i++) {
+        const hid_field_t *f = &s_ups.rd.fields[i];
+        if (f->rtype == HID_RTYPE_FEATURE && f->usage_page == page &&
+            f->usage == usage) {
+            *out = *f;
+            return true;
+        }
+    }
+    return false;
+}
+
+// Read-modify-write a feature report field with an 8-bit value.
+static esp_err_t write_feature(uint16_t page, uint16_t usage, uint8_t value)
+{
+    hid_field_t f;
+    hid_host_device_handle_t dev;
+    bool uses_ids;
+    size_t payload_len;
+
+    xSemaphoreTake(s_dev_lock, portMAX_DELAY);
+    dev = s_ups.dev;
+    bool found = dev && find_feature(page, usage, &f);
+    uses_ids = s_ups.rd.uses_report_ids;
+    payload_len = found ? hid_rd_report_size(&s_ups.rd, f.report_id,
+                                             HID_RTYPE_FEATURE) : 0;
+    xSemaphoreGive(s_dev_lock);
+
+    if (!found) return dev ? ESP_ERR_NOT_FOUND : ESP_ERR_INVALID_STATE;
+    if (payload_len == 0 || payload_len > 63) return ESP_ERR_INVALID_SIZE;
+
+    uint8_t buf[65] = {0};
+    size_t len = payload_len + (uses_ids ? 1 : 0);
+    // Read the current report so sibling fields keep their values.
+    if (hid_class_request_get_report(dev, HID_REPORT_TYPE_FEATURE, f.report_id,
+                                     buf, &len) != ESP_OK) {
+        memset(buf, 0, sizeof(buf));
+        len = payload_len + (uses_ids ? 1 : 0);
+    }
+    uint8_t *payload = uses_ids ? buf + 1 : buf;
+    if (uses_ids) buf[0] = f.report_id;
+
+    // Set the field's bits (byte-aligned fields are the norm here).
+    for (uint8_t b = 0; b < f.bit_size && b < 8; b++) {
+        size_t bit = f.bit_offset + b;
+        if (value & (1u << b)) payload[bit / 8] |= (1u << (bit % 8));
+        else payload[bit / 8] &= ~(1u << (bit % 8));
+    }
+
+    esp_err_t err = hid_class_request_set_report(
+        dev, HID_REPORT_TYPE_FEATURE, f.report_id, buf, len);
+    ESP_LOGI(TAG, "SET_REPORT usage %02x:%02x = %u -> %s", page, usage, value,
+             esp_err_to_name(err));
+    return err;
+}
+
+// Read a feature field's current value; -1 on failure.
+static int read_feature(uint16_t page, uint16_t usage)
+{
+    hid_field_t f;
+    hid_host_device_handle_t dev;
+    bool uses_ids;
+    size_t payload_len;
+
+    xSemaphoreTake(s_dev_lock, portMAX_DELAY);
+    dev = s_ups.dev;
+    bool found = dev && find_feature(page, usage, &f);
+    uses_ids = s_ups.rd.uses_report_ids;
+    payload_len = found ? hid_rd_report_size(&s_ups.rd, f.report_id,
+                                             HID_RTYPE_FEATURE) : 0;
+    xSemaphoreGive(s_dev_lock);
+
+    if (!found || payload_len == 0 || payload_len > 63) return -1;
+
+    uint8_t buf[65] = {0};
+    size_t len = payload_len + (uses_ids ? 1 : 0);
+    if (hid_class_request_get_report(dev, HID_REPORT_TYPE_FEATURE, f.report_id,
+                                     buf, &len) != ESP_OK) {
+        return -1;
+    }
+    int32_t v;
+    const uint8_t *payload = uses_ids && len > 0 ? buf + 1 : buf;
+    size_t plen = uses_ids && len > 0 ? len - 1 : len;
+    if (!hid_field_extract(&f, payload, plen, &v)) return -1;
+    return (int)v;
+}
+
+esp_err_t ups_hid_self_test(bool deep)
+{
+    return write_feature(0x84, 0x58, deep ? TEST_DEEP : TEST_QUICK);
+}
+
+esp_err_t ups_hid_set_beeper(bool enable)
+{
+    esp_err_t err =
+        write_feature(0x84, 0x5A, enable ? BEEPER_ENABLED : BEEPER_DISABLED);
+    if (err == ESP_OK) s_ups.beeper = enable ? 1 : 0;
+    return err;
+}
+
+// Cached (refreshed at attach and on set) — a control transfer per status
+// poll would hammer the UPS.
+int ups_hid_beeper_state(void)
+{
+    return s_ups.dev ? s_ups.beeper : -1;
+}
+
+static void beeper_refresh(void)
+{
+    int v = read_feature(0x84, 0x5A);
+    s_ups.beeper = v < 0 ? -1 : (v == BEEPER_ENABLED ? 1 : 0);
 }
 
 size_t ups_hid_descriptor_hex(char *buf, size_t cap)

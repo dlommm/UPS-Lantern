@@ -190,6 +190,7 @@ static esp_err_t status_handler(httpd_req_t *req)
         }
         cJSON_AddNumberToObject(ups, "buffered_records", ups_core_pending());
         cJSON_AddNumberToObject(ups, "dropped_records", ups_core_dropped());
+        cJSON_AddNumberToObject(ups, "beeper", ups_hid_beeper_state());
     }
 
     return send_json(req, root);
@@ -332,6 +333,38 @@ static esp_err_t ups_descriptor_handler(httpd_req_t *req)
     return send_json(req, root);
 }
 
+static esp_err_t ups_test_handler(httpd_req_t *req)
+{
+    if (!check_auth(req)) return ESP_OK;
+    char body[64] = {0};
+    int r = httpd_req_recv(req, body, sizeof(body) - 1);
+    bool deep = r > 0 && strstr(body, "\"deep\":true") != NULL;
+    esp_err_t err = ups_hid_self_test(deep);
+    set_cors(req);
+    if (err != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR,
+                            esp_err_to_name(err));
+        return ESP_OK;
+    }
+    return httpd_resp_sendstr(req, "{\"ok\":true}");
+}
+
+static esp_err_t ups_beeper_handler(httpd_req_t *req)
+{
+    if (!check_auth(req)) return ESP_OK;
+    char body[64] = {0};
+    int r = httpd_req_recv(req, body, sizeof(body) - 1);
+    bool enable = r > 0 && strstr(body, "\"enable\":true") != NULL;
+    esp_err_t err = ups_hid_set_beeper(enable);
+    set_cors(req);
+    if (err != ESP_OK) {
+        httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR,
+                            esp_err_to_name(err));
+        return ESP_OK;
+    }
+    return httpd_resp_sendstr(req, "{\"ok\":true}");
+}
+
 static esp_err_t reboot_handler(httpd_req_t *req)
 {
     if (!check_auth(req)) return ESP_OK;
@@ -390,6 +423,8 @@ esp_err_t webui_start(void)
         {.uri = "/api/v1/wifi/scan", .method = HTTP_GET, .handler = wifi_scan_handler},
         {.uri = "/api/v1/ups/descriptor", .method = HTTP_GET, .handler = ups_descriptor_handler},
         {.uri = "/api/v1/logs", .method = HTTP_GET, .handler = logs_handler},
+        {.uri = "/api/v1/ups/test", .method = HTTP_POST, .handler = ups_test_handler},
+        {.uri = "/api/v1/ups/beeper", .method = HTTP_POST, .handler = ups_beeper_handler},
         {.uri = "/api/v1/reboot", .method = HTTP_POST, .handler = reboot_handler},
         {.uri = "/api/v1/factory_reset", .method = HTTP_POST, .handler = factory_reset_handler},
         // Captive portal probes (Android, Apple, Windows)

@@ -63,5 +63,7 @@ code{background:#0c1119;border:1px solid var(--line);border-radius:.3rem;
 .events .ts{color:var(--muted);font-size:.8rem;margin-right:.6rem}
 .kind-power_lost{color:var(--bad)}
 .kind-power_restored{color:var(--ok)}
-.kind-low_battery,.kind-overload,.kind-shutdown_imminent,.kind-brownout{color:var(--warn)}
+.kind-low_battery,.kind-overload,.kind-shutdown_imminent,.kind-brownout,.kind-coredump_uploaded{color:var(--warn)}
+.kind-device_offline{color:var(--bad)}
+.kind-device_online{color:var(--ok)}
 a{color:var(--accent)}

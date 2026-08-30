@@ -87,6 +87,8 @@ const CHARTS = [
   { metric: 'input_voltage', label: 'Input voltage (V)', color: '#3ecf8e' },
   { metric: 'battery_percent', label: 'Battery (%)', color: '#f5b83d' },
   { metric: 'load_percent', label: 'Load (%)', color: '#c084fc' },
+  { metric: 'runtime_seconds', label: 'Runtime (s) — battery health trend', color: '#f56b6b' },
+  { metric: 'energy_wh', label: 'Energy (Wh)', color: '#5eead4' },
 ];
 const RANGES = [['15m', 900], ['1h', 3600], ['6h', 21600], ['24h', 86400], ['7d', 604800]];
 let chartRange = 3600;
@@ -133,6 +135,13 @@ async function showDevice(id) {
       · rev ${info.config_rev} · applied on the device's next check-in (≤60 s).</p>
     <button class="btn" id="devSave">Push config</button>
     <button class="btn danger" id="devDelete">Remove device</button>
+  </div>
+  <div class="card"><h2>UPS controls</h2>
+    <p class="muted">Sent straight from this browser to the device at ${esc(d.ip)}.</p>
+    <button class="btn ghost" id="devTest">Run self-test</button>
+    <button class="btn ghost" id="devBeepOn">Beeper on</button>
+    <button class="btn ghost" id="devBeepOff">Beeper off</button>
+    <span id="devCtlResult" class="muted"></span>
   </div>`;
 
   $('rangeBtns').querySelectorAll('button').forEach(b => b.onclick = () => {
@@ -155,6 +164,19 @@ async function showDevice(id) {
       toast('Config pushed — device applies it within a minute');
     } catch (e) { toast('Save failed'); }
   };
+  const devCtl = async (path, body, label) => {
+    $('devCtlResult').textContent = '…';
+    try {
+      const r = await fetch(`http://${d.ip}/api/v1/ups/${path}`,
+        { method: 'POST', body: JSON.stringify(body) });
+      $('devCtlResult').textContent = r.ok ? label + ' ✓' : 'failed (HTTP ' + r.status + ')';
+    } catch (e) { $('devCtlResult').textContent = 'device unreachable from this browser'; }
+  };
+  $('devTest').onclick = () => confirm('Run a quick battery self-test?') &&
+    devCtl('test', {}, 'self-test started');
+  $('devBeepOn').onclick = () => devCtl('beeper', { enable: true }, 'beeper on');
+  $('devBeepOff').onclick = () => devCtl('beeper', { enable: false }, 'beeper off');
+
   $('devDelete').onclick = async () => {
     if (!confirm('Remove this device from the fleet? (It will re-register if it checks in again.)')) return;
     await api('devices/' + encodeURIComponent(id), { method: 'DELETE' });
@@ -207,7 +229,49 @@ async function renderCharts(id) {
 
 /* ---------- events ---------- */
 
+async function loadAlerts() {
+  const c = await api('alerts').catch(() => null);
+  if (!c) return;
+  $('alWebhook').value = c.webhook_url || '';
+  $('alNtfy').value = c.ntfy_url || '';
+  $('alPoToken').value = c.pushover_token || '';
+  $('alPoUser').value = c.pushover_user || '';
+  $('alTgToken').value = c.telegram_token || '';
+  $('alTgChat').value = c.telegram_chat || '';
+}
+
+$('alSave').onclick = async () => {
+  try {
+    await api('alerts', { method: 'POST', body: JSON.stringify({
+      webhook_url: $('alWebhook').value.trim(), ntfy_url: $('alNtfy').value.trim(),
+      pushover_token: $('alPoToken').value.trim(), pushover_user: $('alPoUser').value.trim(),
+      telegram_token: $('alTgToken').value.trim(), telegram_chat: $('alTgChat').value.trim(),
+    })});
+    toast('Alert settings saved');
+  } catch (e) { toast('Save failed'); }
+};
+$('alTest').onclick = async () => {
+  $('alResult').textContent = 'sending…';
+  try {
+    const res = await api('alerts/test', { method: 'POST' });
+    $('alResult').textContent = Object.keys(res).length
+      ? Object.entries(res).map(([k, v]) => `${k}: ${v}`).join(' · ')
+      : 'no channels configured';
+  } catch (e) { $('alResult').textContent = 'test failed'; }
+};
+
+async function loadCoredumps() {
+  const cds = await api('coredumps').catch(() => []);
+  $('cdList').innerHTML = (cds || []).map(c =>
+    `<div style="padding:.3rem 0">
+      <a href="/api/v1/admin/coredumps/${encodeURIComponent(c.name)}">${esc(c.name)}</a>
+      <span class="muted">${Math.round(c.size / 1024)} KB · ${new Date(c.time).toLocaleString()}</span>
+    </div>`).join('') || '<p class="muted">No crash reports — that\'s a good thing.</p>';
+}
+
 async function loadEvents() {
+  loadAlerts();
+  loadCoredumps();
   const evs = await api('events?limit=300').catch(() => []);
   $('eventList').innerHTML = evs.map(e =>
     `<li><span class="ts">${new Date(e.ts).toLocaleString()}</span>

@@ -13,6 +13,7 @@
 
 #include "app_cfg.h"
 #include "ups_core.h"
+#include "ups_hid.h"
 
 static const char *TAG = "net_mqtt";
 
@@ -43,6 +44,7 @@ static const field_meta_t s_meta[UPS_F_MAX] = {
     [UPS_F_OVERLOAD]        = {"Overload", "problem", NULL, NULL, 0},
     [UPS_F_NEED_REPLACEMENT]= {"Replace Battery", "problem", NULL, NULL, 0},
     [UPS_F_SHUTDOWN_IMMINENT]={"Shutdown Imminent", "problem", NULL, NULL, 0},
+    [UPS_F_ENERGY_WH]       = {"Energy", "energy", "Wh", "total_increasing", 0},
 };
 
 static esp_mqtt_client_handle_t s_client;
@@ -150,8 +152,61 @@ static void publish_discovery(void)
             free(payload);
         }
     }
+    // Control entities: self-test button + beeper switch.
+    {
+        char cfg_topic[160], cmd[96], obj_id[64];
+
+        snprintf(obj_id, sizeof(obj_id), "%s_self_test", s_devid);
+        snprintf(cfg_topic, sizeof(cfg_topic), "%s/button/%s/config",
+                 cfg.ha_prefix, obj_id);
+        snprintf(cmd, sizeof(cmd), "upsmon/%s/cmd/self_test", s_devid);
+        cJSON *btn = cJSON_CreateObject();
+        cJSON_AddStringToObject(btn, "name", "Self Test");
+        cJSON_AddStringToObject(btn, "uniq_id", obj_id);
+        cJSON_AddStringToObject(btn, "cmd_t", cmd);
+        cJSON_AddStringToObject(btn, "avty_t", avail);
+        add_device_block(btn, &cfg, &info);
+        char *p = cJSON_PrintUnformatted(btn);
+        cJSON_Delete(btn);
+        if (p) {
+            esp_mqtt_client_publish(s_client, cfg_topic, p, 0, 1, 1);
+            free(p);
+        }
+
+        snprintf(obj_id, sizeof(obj_id), "%s_beeper", s_devid);
+        snprintf(cfg_topic, sizeof(cfg_topic), "%s/switch/%s/config",
+                 cfg.ha_prefix, obj_id);
+        snprintf(cmd, sizeof(cmd), "upsmon/%s/cmd/beeper", s_devid);
+        char state[96];
+        snprintf(state, sizeof(state), "upsmon/%s/state/beeper", s_devid);
+        cJSON *sw = cJSON_CreateObject();
+        cJSON_AddStringToObject(sw, "name", "Beeper");
+        cJSON_AddStringToObject(sw, "uniq_id", obj_id);
+        cJSON_AddStringToObject(sw, "cmd_t", cmd);
+        cJSON_AddStringToObject(sw, "stat_t", state);
+        cJSON_AddStringToObject(sw, "avty_t", avail);
+        cJSON_AddStringToObject(sw, "pl_on", "1");
+        cJSON_AddStringToObject(sw, "pl_off", "0");
+        add_device_block(sw, &cfg, &info);
+        p = cJSON_PrintUnformatted(sw);
+        cJSON_Delete(sw);
+        if (p) {
+            esp_mqtt_client_publish(s_client, cfg_topic, p, 0, 1, 1);
+            free(p);
+        }
+    }
+
     s_discovery_sent = true;
-    ESP_LOGI(TAG, "HA discovery published (%d entities)", UPS_F_MAX);
+    ESP_LOGI(TAG, "HA discovery published (%d entities)", UPS_F_MAX + 2);
+}
+
+static void publish_beeper_state(void)
+{
+    int b = ups_hid_beeper_state();
+    if (b < 0 || !s_connected) return;
+    char topic[96];
+    snprintf(topic, sizeof(topic), "upsmon/%s/state/beeper", s_devid);
+    esp_mqtt_client_publish(s_client, topic, b ? "1" : "0", 0, 0, 1);
 }
 
 static void publish_all_states(void)
@@ -168,12 +223,35 @@ static void mqtt_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
     switch ((esp_mqtt_event_id_t)id) {
     case MQTT_EVENT_CONNECTED: {
         s_connected = true;
-        char avail[64];
+        char avail[64], cmd_sub[96];
         topic_avail(avail, sizeof(avail));
         esp_mqtt_client_publish(s_client, avail, "online", 0, 1, 1);
+        snprintf(cmd_sub, sizeof(cmd_sub), "upsmon/%s/cmd/#", s_devid);
+        esp_mqtt_client_subscribe(s_client, cmd_sub, 1);
         publish_discovery();
         publish_all_states();
+        publish_beeper_state();
         ESP_LOGI(TAG, "connected to broker");
+        break;
+    }
+    case MQTT_EVENT_DATA: {
+        esp_mqtt_event_handle_t ev = (esp_mqtt_event_handle_t)data;
+        char topic[128] = {0}, payload[16] = {0};
+        if (ev->topic_len < sizeof(topic)) {
+            memcpy(topic, ev->topic, ev->topic_len);
+        }
+        if (ev->data_len < sizeof(payload)) {
+            memcpy(payload, ev->data, ev->data_len);
+        }
+        if (strstr(topic, "/cmd/self_test")) {
+            ESP_LOGI(TAG, "HA requested self-test");
+            ups_hid_self_test(false);
+        } else if (strstr(topic, "/cmd/beeper")) {
+            bool on = payload[0] == '1' ||
+                      strcasecmp(payload, "on") == 0;
+            ESP_LOGI(TAG, "HA requested beeper %s", on ? "on" : "off");
+            if (ups_hid_set_beeper(on) == ESP_OK) publish_beeper_state();
+        }
         break;
     }
     case MQTT_EVENT_DISCONNECTED:

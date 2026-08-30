@@ -21,7 +21,7 @@ var FieldNames = []string{
 	"load_percent", "output_watts", "nominal_power_watts", "battery_percent",
 	"runtime_seconds", "battery_voltage", "temperature_c",
 	"ac_present", "charging", "discharging", "low_battery", "overload",
-	"battery_needs_replacement", "shutdown_imminent",
+	"battery_needs_replacement", "shutdown_imminent", "energy_wh",
 }
 
 type Record struct {

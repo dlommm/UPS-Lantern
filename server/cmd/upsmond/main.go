@@ -17,6 +17,9 @@ import (
 	"net/http"
 	"os"
 
+	"time"
+
+	"upsmond/internal/alerts"
 	"upsmond/internal/api"
 	"upsmond/internal/logbuf"
 	"upsmond/internal/mqttwatch"
@@ -60,6 +63,28 @@ func main() {
 
 	srv := api.New(st, vmc, live, dataDir, os.Getenv("UPSMOND_ADMIN_PASS"), web.FS())
 	srv.LogDump = logRing.Dump
+
+	// Alerting: every timeline event fans out to configured channels.
+	notifier := alerts.New(dataDir)
+	srv.Alerts = notifier
+	st.EventHook = func(e store.Event) { notifier.Notify(e.Device, e.Kind, e.Detail) }
+
+	// Offline watcher: MQTT-independent up/down detection from check-in liveness.
+	go func() {
+		online := map[string]bool{}
+		for range time.Tick(time.Minute) {
+			for _, d := range st.ListDevices() {
+				up := time.Since(d.LastSeen) < 3*time.Minute
+				was, seen := online[d.ID]
+				if seen && was && !up {
+					st.AddEvent(d.ID, "device_offline", "no check-in for 3 minutes")
+				} else if seen && !was && up {
+					st.AddEvent(d.ID, "device_online", "")
+				}
+				online[d.ID] = up
+			}
+		}
+	}()
 
 	log.Printf("upsmond listening on %s (data=%s, vm=%s)", addr, dataDir, vmURL)
 	log.Printf("device join token: %s", st.JoinToken())
