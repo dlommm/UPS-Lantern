@@ -289,4 +289,36 @@ async function loadSetup() {
   $('srvUrl').textContent = location.origin;
   const t = await api('join-token').catch(() => null);
   if (t) $('joinToken').textContent = t.join_token;
+  const nets = await api('wifi').catch(() => []);
+  renderWifiRows(nets.length ? nets : [{ ssid: '', password: '' }]);
 }
+
+function renderWifiRows(nets) {
+  $('wifiRows').innerHTML = nets.map((n, i) => `<tr>
+    <td><input class="wifiSsid" value="${esc(n.ssid)}" placeholder="MyNetwork"></td>
+    <td><input class="wifiPass" type="password" value="${esc(n.password)}"></td>
+    <td><button class="btn ghost wifiDel" data-i="${i}" style="margin:0">✕</button></td>
+  </tr>`).join('');
+  document.querySelectorAll('.wifiDel').forEach(b => b.onclick = () => {
+    const nets = readWifiRows();
+    nets.splice(+b.dataset.i, 1);
+    renderWifiRows(nets.length ? nets : [{ ssid: '', password: '' }]);
+  });
+}
+
+function readWifiRows() {
+  const ssids = [...document.querySelectorAll('.wifiSsid')];
+  const passes = [...document.querySelectorAll('.wifiPass')];
+  return ssids.map((s, i) => ({ ssid: s.value.trim(), password: passes[i].value }));
+}
+
+$('wifiAdd').onclick = () => renderWifiRows([...readWifiRows(), { ssid: '', password: '' }]);
+$('wifiSave').onclick = async () => {
+  try {
+    await api('wifi', {
+      method: 'POST',
+      body: JSON.stringify({ networks: readWifiRows().filter(n => n.ssid) }),
+    });
+    toast('WiFi networks saved — the flasher will use them automatically');
+  } catch (e) { toast('Save failed'); }
+};

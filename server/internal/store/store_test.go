@@ -89,6 +89,23 @@ func TestOTATargetPinBeatsRollout(t *testing.T) {
 	}
 }
 
+func TestWiFiPersists(t *testing.T) {
+	dir := t.TempDir()
+	s, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	s.SetWiFi([]WiFiNetwork{{SSID: "Lord of the Ping", Password: "secret"}})
+	s2, err := Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := s2.ListWiFi()
+	if len(got) != 1 || got[0].SSID != "Lord of the Ping" || got[0].Password != "secret" {
+		t.Fatalf("wifi not persisted: %+v", got)
+	}
+}
+
 func TestEventsBoundedAndFiltered(t *testing.T) {
 	s := open(t)
 	s.AddEvent("a", "power_lost", "")

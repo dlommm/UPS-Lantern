@@ -63,12 +63,21 @@ type Event struct {
 	Detail string    `json:"detail,omitempty"`
 }
 
+// WiFiNetwork is a saved credential set used by the flasher to provision new
+// boards without retyping. Stored plaintext in registry.json — the server is
+// trusted LAN infrastructure.
+type WiFiNetwork struct {
+	SSID     string `json:"ssid"`
+	Password string `json:"password"`
+}
+
 type Store struct {
 	mu        sync.Mutex
 	dir       string
 	Devices   map[string]*Device  `json:"devices"`
 	Profiles  map[string]*Profile `json:"profiles"`
 	Rollout   string              `json:"rollout_fw"` // fleet-wide target firmware version
+	WiFi      []WiFiNetwork       `json:"wifi,omitempty"`
 	joinToken string
 	events    []Event
 }
@@ -313,6 +322,23 @@ func (s *Store) OTATarget(id string) string {
 		return d.TargetFW
 	}
 	return s.Rollout
+}
+
+// ListWiFi returns the saved provisioning networks.
+func (s *Store) ListWiFi() []WiFiNetwork {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make([]WiFiNetwork, len(s.WiFi))
+	copy(out, s.WiFi)
+	return out
+}
+
+// SetWiFi replaces the saved provisioning networks.
+func (s *Store) SetWiFi(list []WiFiNetwork) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.WiFi = list
+	return s.persist()
 }
 
 // AddEvent appends to the timeline (bounded at 5000 entries).

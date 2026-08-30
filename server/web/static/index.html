@@ -97,6 +97,15 @@
     <label>Device join token (used automatically by the flasher)</label>
     <code id="joinToken">…</code>
   </div>
+  <div class="card"><h2>Saved WiFi networks</h2>
+    <p class="muted">The flasher provisions new boards with these automatically —
+    no retyping per install. The first network that works is used.
+    <b>Must be 2.4&nbsp;GHz</b> — ESP32 radios cannot see 5/6&nbsp;GHz-only SSIDs.</p>
+    <table><thead><tr><th>SSID</th><th>Password</th><th></th></tr></thead>
+      <tbody id="wifiRows"></tbody></table>
+    <button class="btn ghost" id="wifiAdd">Add network</button>
+    <button class="btn" id="wifiSave">Save networks</button>
+  </div>
   <div class="card"><h2>Manual pairing</h2>
     <p class="muted">On an already-flashed device, open its web UI → Settings → Fleet
     server, set the server URL to <code id="srvUrl"></code> and paste the join token.</p>

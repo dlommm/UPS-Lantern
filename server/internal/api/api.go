@@ -59,6 +59,8 @@ func New(s *store.Store, vmc *vm.Client, live LiveProvider, dataDir, adminPass s
 	srv.Mux.HandleFunc("GET /api/v1/admin/query", srv.adminAuth(srv.handleQuery))
 	srv.Mux.HandleFunc("GET /api/v1/admin/export", srv.adminAuth(srv.handleExport))
 	srv.Mux.HandleFunc("GET /api/v1/admin/join-token", srv.adminAuth(srv.handleJoinToken))
+	srv.Mux.HandleFunc("GET /api/v1/admin/wifi", srv.adminAuth(srv.handleWiFiList))
+	srv.Mux.HandleFunc("POST /api/v1/admin/wifi", srv.adminAuth(srv.handleWiFiSet))
 	srv.Mux.HandleFunc("GET /api/v1/admin/firmware", srv.adminAuth(srv.handleFirmwareList))
 	srv.Mux.HandleFunc("POST /api/v1/admin/firmware", srv.adminAuth(srv.handleFirmwareUpload))
 	srv.Mux.HandleFunc("POST /api/v1/admin/rollout", srv.adminAuth(srv.handleRollout))
@@ -335,6 +337,37 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleJoinToken(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"join_token": s.Store.JoinToken()})
+}
+
+// Saved WiFi networks: used by the flasher to provision boards without
+// retyping credentials on every install.
+func (s *Server) handleWiFiList(w http.ResponseWriter, r *http.Request) {
+	list := s.Store.ListWiFi()
+	if list == nil {
+		list = []store.WiFiNetwork{}
+	}
+	writeJSON(w, list)
+}
+
+func (s *Server) handleWiFiSet(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Networks []store.WiFiNetwork `json:"networks"`
+	}
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
+		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	var clean []store.WiFiNetwork
+	for _, n := range req.Networks {
+		if n.SSID != "" {
+			clean = append(clean, n)
+		}
+	}
+	if err := s.Store.SetWiFi(clean); err != nil {
+		http.Error(w, err.Error(), http.StatusInternalServerError)
+		return
+	}
+	writeJSON(w, map[string]bool{"ok": true})
 }
 
 // ---------- firmware / OTA ----------

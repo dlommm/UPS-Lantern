@@ -30,6 +30,21 @@ Boards with a single USB-C port (e.g. bare S3 modules on carrier boards) need a
 breakout so the same port isn't used for both flashing and UPS connection —
 or flash once over USB, then rely on OTA and use the port for the UPS.
 
+## Power: brownout reset loops
+
+If the serial log repeats `E BOD: Brownout detector was triggered` right after
+`app_main()` returns, the board is resetting the instant the WiFi radio starts
+transmitting — the 5 V source can't deliver the ~500 mA current spikes.
+
+Fixes, in order of likelihood:
+1. Use a **rear motherboard USB port** or a wall charger / powered hub — not a
+   front-panel port or an unpowered hub.
+2. Use a **short, quality USB cable** (long/thin cables drop too much voltage).
+3. Disconnect the board's second USB port while testing.
+
+The firmware also caps WiFi TX power at 10 dBm to reduce the spikes, but a
+solid 5 V supply is the real fix.
+
 ## First flash
 
 Use the browser flasher served by the management server (`http://<server>:8080/flash`)

@@ -154,6 +154,11 @@ esp_err_t net_wifi_start(void)
         ESP_ERROR_CHECK(esp_wifi_start());
         start_provisioning_ap();
     }
+
+    // Cap TX power to ~10 dBm: full-power TX bursts (~20 dBm) cause brownout
+    // resets on boards fed from weak USB ports/cables. 10 dBm is plenty for
+    // a UPS sitting in the same building as its AP. (Units: 0.25 dBm.)
+    esp_wifi_set_max_tx_power(40);
     return ESP_OK;
 }
 
