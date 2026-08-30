@@ -35,3 +35,7 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 # Watchdog on by default; panics reboot (after coredump)
 CONFIG_ESP_TASK_WDT_INIT=y
 CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
+
+# Headroom for the system event task — our WiFi/IP handlers stay lightweight,
+# but the default 3.5 KB leaves no margin.
+CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=6144

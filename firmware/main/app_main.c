@@ -43,13 +43,24 @@ static void start_sntp(void)
     esp_netif_sntp_init(&cfg);
 }
 
+// mDNS/SNTP/MQTT startup is real work — never run it on the sys_evt task's
+// small stack (doing so overflowed it; the handler only spawns a worker).
+static void net_services_task(void *arg)
+{
+    start_mdns();
+    start_sntp();
+    net_mqtt_start();
+    vTaskDelete(NULL);
+}
+
 static void on_got_ip(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
     if (s_net_services_started) return;
     s_net_services_started = true;
-    start_mdns();
-    start_sntp();
-    net_mqtt_start();
+    if (xTaskCreate(net_services_task, "net_services", 8192, NULL, 5, NULL)
+            != pdPASS) {
+        s_net_services_started = false; // retry on next IP event
+    }
 }
 
 void app_main(void)
