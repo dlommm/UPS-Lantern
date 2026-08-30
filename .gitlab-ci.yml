@@ -4,6 +4,7 @@ stages:
 
 server-tests:
   stage: test
+  tags: [Linux]
   image: golang:1.26
   script:
     - cd server
@@ -15,6 +16,7 @@ server-tests:
 # Pushes to main refresh :latest. A vX.Y.Z tag publishes :X.Y.Z AND :latest.
 docker-release:
   stage: release
+  tags: [Linux]
   image: docker:27
   services:
     - docker:27-dind
