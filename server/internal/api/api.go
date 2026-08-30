@@ -33,6 +33,7 @@ type Server struct {
 	DataDir   string
 	AdminPass string
 	Mux       *http.ServeMux
+	LogDump   func() []byte // recent server log (may be nil)
 }
 
 func New(s *store.Store, vmc *vm.Client, live LiveProvider, dataDir, adminPass string,
@@ -59,6 +60,7 @@ func New(s *store.Store, vmc *vm.Client, live LiveProvider, dataDir, adminPass s
 	srv.Mux.HandleFunc("GET /api/v1/admin/query", srv.adminAuth(srv.handleQuery))
 	srv.Mux.HandleFunc("GET /api/v1/admin/export", srv.adminAuth(srv.handleExport))
 	srv.Mux.HandleFunc("GET /api/v1/admin/join-token", srv.adminAuth(srv.handleJoinToken))
+	srv.Mux.HandleFunc("GET /api/v1/admin/logs", srv.adminAuth(srv.handleLogs))
 	srv.Mux.HandleFunc("GET /api/v1/admin/wifi", srv.adminAuth(srv.handleWiFiList))
 	srv.Mux.HandleFunc("POST /api/v1/admin/wifi", srv.adminAuth(srv.handleWiFiSet))
 	srv.Mux.HandleFunc("GET /api/v1/admin/firmware", srv.adminAuth(srv.handleFirmwareList))
@@ -342,6 +344,13 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleJoinToken(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, map[string]string{"join_token": s.Store.JoinToken()})
+}
+
+func (s *Server) handleLogs(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	if s.LogDump != nil {
+		w.Write(s.LogDump())
+	}
 }
 
 // Saved WiFi networks: used by the flasher to provision boards without

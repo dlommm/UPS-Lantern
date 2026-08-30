@@ -7,6 +7,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
+#include "freertos/queue.h"
 #include "esp_log.h"
 #include "usb/usb_host.h"
 #include "usb/hid_host.h"
@@ -50,6 +51,12 @@ typedef struct {
 static ups_dev_t s_ups;
 static SemaphoreHandle_t s_dev_lock;
 static TaskHandle_t s_poll_task;
+
+// Connected-device events are handed to this queue: the HID driver invokes
+// its callback from its own task, and opening/descriptor fetches block on
+// control transfers serviced by that very task — doing the work inline
+// deadlocks. A separate worker task performs the attach.
+static QueueHandle_t s_attach_queue;
 
 // ---------- vendor naming + quirks ----------
 
@@ -192,9 +199,17 @@ static void poll_task(void *arg)
         app_cfg_get(&cfg);
         uint32_t interval = cfg.hid_poll_ms;
 
+        // Collect the feature report IDs to poll (lock held briefly).
+        uint8_t report_ids[HID_MAX_FIELDS];
+        size_t payload_lens[HID_MAX_FIELDS];
+        size_t n_reports = 0;
+        bool uses_ids = false;
+        hid_host_device_handle_t dev;
+
         xSemaphoreTake(s_dev_lock, portMAX_DELAY);
-        hid_host_device_handle_t dev = s_ups.dev;
+        dev = s_ups.dev;
         if (dev) {
+            uses_ids = s_ups.rd.uses_report_ids;
             uint8_t seen[HID_MAX_FIELDS] = {0};
             for (size_t i = 0; i < s_ups.rd.nfields; i++) {
                 const hid_field_t *f = &s_ups.rd.fields[i];
@@ -203,27 +218,34 @@ static void poll_task(void *arg)
                     continue;
                 if (seen[f->report_id]) continue;
                 seen[f->report_id] = 1;
-
-                size_t payload_len =
+                size_t plen =
                     hid_rd_report_size(&s_ups.rd, f->report_id, HID_RTYPE_FEATURE);
-                if (payload_len == 0 || payload_len > 64) continue;
-
-                uint8_t buf[65];
-                size_t len = payload_len + (s_ups.rd.uses_report_ids ? 1 : 0);
-                esp_err_t err = hid_class_request_get_report(
-                    dev, HID_REPORT_TYPE_FEATURE, f->report_id, buf, &len);
-                if (err != ESP_OK) continue;
-
-                const uint8_t *payload = buf;
-                size_t plen = len;
-                if (s_ups.rd.uses_report_ids && len > 0) {
-                    payload = buf + 1;
-                    plen = len - 1;
-                }
-                process_report(f->report_id, HID_RTYPE_FEATURE, payload, plen);
+                if (plen == 0 || plen > 64) continue;
+                report_ids[n_reports] = f->report_id;
+                payload_lens[n_reports] = plen;
+                n_reports++;
             }
         }
         xSemaphoreGive(s_dev_lock);
+
+        for (size_t i = 0; i < n_reports; i++) {
+            uint8_t buf[65];
+            size_t len = payload_lens[i] + (uses_ids ? 1 : 0);
+            esp_err_t err = hid_class_request_get_report(
+                dev, HID_REPORT_TYPE_FEATURE, report_ids[i], buf, &len);
+            if (err == ESP_OK) {
+                xSemaphoreTake(s_dev_lock, portMAX_DELAY);
+                if (s_ups.dev == dev) {
+                    const uint8_t *payload = uses_ids && len > 0 ? buf + 1 : buf;
+                    size_t plen = uses_ids && len > 0 ? len - 1 : len;
+                    process_report(report_ids[i], HID_RTYPE_FEATURE, payload, plen);
+                }
+                xSemaphoreGive(s_dev_lock);
+            }
+            // Gentle pacing — some UPS firmwares (CyberPower) choke on
+            // back-to-back control requests.
+            vTaskDelay(pdMS_TO_TICKS(20));
+        }
 
         vTaskDelay(pdMS_TO_TICKS(dev ? interval : 1000));
     }
@@ -283,19 +305,19 @@ static void interface_event_cb(hid_host_device_handle_t dev,
     }
 }
 
-static void device_event_cb(hid_host_device_handle_t dev,
-                            const hid_host_driver_event_t event, void *arg)
+// Runs in the attach worker task — safe to block on control transfers here.
+static void handle_device_connected(hid_host_device_handle_t dev)
 {
-    if (event != HID_HOST_DRIVER_EVENT_CONNECTED) return;
-
     const hid_host_device_config_t dev_config = {
         .callback = interface_event_cb,
         .callback_arg = NULL,
     };
-    if (hid_host_device_open(dev, &dev_config) != ESP_OK) {
-        ESP_LOGE(TAG, "failed to open HID device");
+    esp_err_t err = hid_host_device_open(dev, &dev_config);
+    if (err != ESP_OK) {
+        ESP_LOGE(TAG, "failed to open HID device: %s", esp_err_to_name(err));
         return;
     }
+    ESP_LOGI(TAG, "HID device opened, fetching report descriptor");
 
     size_t rd_len = 0;
     uint8_t *rd = hid_host_get_report_descriptor(dev, &rd_len);
@@ -307,6 +329,15 @@ static void device_event_cb(hid_host_device_handle_t dev,
 
     hid_host_dev_info_t dev_info = {0};
     hid_host_get_device_info(dev, &dev_info);
+
+    // CyberPower CP1500 (0764:0501) swaps its manufacturer/product string
+    // descriptor indexes.
+    if (dev_info.VID == VID_CYBERPOWER && dev_info.PID == 0x0501) {
+        wchar_t tmp[sizeof(dev_info.iManufacturer) / sizeof(wchar_t)];
+        memcpy(tmp, dev_info.iManufacturer, sizeof(tmp));
+        memcpy(dev_info.iManufacturer, dev_info.iProduct, sizeof(tmp));
+        memcpy(dev_info.iProduct, tmp, sizeof(tmp));
+    }
 
     xSemaphoreTake(s_dev_lock, portMAX_DELAY);
     memset(&s_ups, 0, sizeof(s_ups));
@@ -337,6 +368,27 @@ static void device_event_cb(hid_host_device_handle_t dev,
     hid_host_device_start(dev);
 }
 
+static void attach_task(void *arg)
+{
+    hid_host_device_handle_t dev;
+    while (true) {
+        if (xQueueReceive(s_attach_queue, &dev, portMAX_DELAY) == pdTRUE) {
+            handle_device_connected(dev);
+        }
+    }
+}
+
+// Invoked from the HID driver's own task — must not block; queue and return.
+static void device_event_cb(hid_host_device_handle_t dev,
+                            const hid_host_driver_event_t event, void *arg)
+{
+    if (event != HID_HOST_DRIVER_EVENT_CONNECTED) return;
+    ESP_LOGI(TAG, "USB HID device connected, queuing attach");
+    if (xQueueSend(s_attach_queue, &dev, 0) != pdTRUE) {
+        ESP_LOGE(TAG, "attach queue full");
+    }
+}
+
 // ---------- USB host library plumbing ----------
 
 static void usb_lib_task(void *arg)
@@ -354,6 +406,9 @@ esp_err_t ups_hid_start(void)
 {
     s_dev_lock = xSemaphoreCreateMutex();
     if (!s_dev_lock) return ESP_ERR_NO_MEM;
+    s_attach_queue = xQueueCreate(4, sizeof(hid_host_device_handle_t));
+    if (!s_attach_queue) return ESP_ERR_NO_MEM;
+    xTaskCreate(attach_task, "ups_attach", 5120, NULL, 9, NULL);
 
     const usb_host_config_t host_config = {
         .skip_phy_setup = false,

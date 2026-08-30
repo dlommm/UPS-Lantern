@@ -14,6 +14,7 @@
 
 #include "app_cfg.h"
 #include "app_cfg_json.h"
+#include "app_log.h"
 #include "net_wifi.h"
 #include "net_mqtt.h"
 #include "net_stream.h"
@@ -301,6 +302,22 @@ static esp_err_t wifi_scan_handler(httpd_req_t *req)
     return send_json(req, arr);
 }
 
+// Recent device logs as plain text (from the in-memory ring).
+static esp_err_t logs_handler(httpd_req_t *req)
+{
+    if (!check_auth(req)) return ESP_OK;
+    size_t cap = 64 * 1024 + 1;
+    char *buf = heap_caps_malloc(cap, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!buf) buf = malloc(cap = 16 * 1024 + 1);
+    if (!buf) return httpd_resp_send_500(req);
+    size_t n = app_log_dump(buf, cap);
+    httpd_resp_set_type(req, "text/plain; charset=utf-8");
+    set_cors(req);
+    esp_err_t err = httpd_resp_send(req, buf, n);
+    free(buf);
+    return err;
+}
+
 // Raw HID report descriptor as hex — the tool for adding new UPS quirks.
 static esp_err_t ups_descriptor_handler(httpd_req_t *req)
 {
@@ -372,6 +389,7 @@ esp_err_t webui_start(void)
         {.uri = "/api/*", .method = HTTP_OPTIONS, .handler = options_handler},
         {.uri = "/api/v1/wifi/scan", .method = HTTP_GET, .handler = wifi_scan_handler},
         {.uri = "/api/v1/ups/descriptor", .method = HTTP_GET, .handler = ups_descriptor_handler},
+        {.uri = "/api/v1/logs", .method = HTTP_GET, .handler = logs_handler},
         {.uri = "/api/v1/reboot", .method = HTTP_POST, .handler = reboot_handler},
         {.uri = "/api/v1/factory_reset", .method = HTTP_POST, .handler = factory_reset_handler},
         // Captive portal probes (Android, Apple, Windows)

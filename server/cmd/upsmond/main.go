@@ -12,11 +12,13 @@
 package main
 
 import (
+	"io"
 	"log"
 	"net/http"
 	"os"
 
 	"upsmond/internal/api"
+	"upsmond/internal/logbuf"
 	"upsmond/internal/mqttwatch"
 	"upsmond/internal/store"
 	"upsmond/internal/vm"
@@ -31,6 +33,10 @@ func env(key, def string) string {
 }
 
 func main() {
+	// Mirror all log output into a 256 KB ring served at /api/v1/admin/logs.
+	logRing := logbuf.New(256 * 1024)
+	log.SetOutput(io.MultiWriter(os.Stderr, logRing))
+
 	addr := env("UPSMOND_ADDR", ":8080")
 	dataDir := env("UPSMOND_DATA", "./data")
 	vmURL := env("UPSMOND_VM_URL", "http://victoriametrics:8428")
@@ -53,6 +59,7 @@ func main() {
 	}
 
 	srv := api.New(st, vmc, live, dataDir, os.Getenv("UPSMOND_ADMIN_PASS"), web.FS())
+	srv.LogDump = logRing.Dump
 
 	log.Printf("upsmond listening on %s (data=%s, vm=%s)", addr, dataDir, vmURL)
 	log.Printf("device join token: %s", st.JoinToken())

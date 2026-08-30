@@ -11,6 +11,7 @@
 #include "mdns.h"
 
 #include "app_cfg.h"
+#include "app_log.h"
 #include "net_wifi.h"
 #include "webui.h"
 #include "net_mqtt.h"
@@ -72,6 +73,7 @@ void app_main(void)
     }
 
     ESP_ERROR_CHECK(esp_event_loop_create_default());
+    app_log_init(); // remote log ring; best-effort
     ESP_ERROR_CHECK(app_cfg_init());
 
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP,

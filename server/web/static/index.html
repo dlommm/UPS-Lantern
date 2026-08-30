@@ -37,6 +37,13 @@
 
 <section id="tab-events" class="hidden">
   <div class="card"><h2>Event timeline</h2><ul class="events" id="eventList"></ul></div>
+  <div class="card"><h2>Server log</h2>
+    <button class="btn ghost" id="srvLogRefresh">Refresh</button>
+    <button class="btn ghost" id="srvLogDownload">Download</button>
+    <pre id="srvLogBox" style="margin-top:.8rem;max-height:50vh;overflow:auto;background:#0c1119;
+      border:1px solid var(--line);border-radius:.45rem;padding:.7rem;font-size:.78rem;
+      white-space:pre-wrap;word-break:break-all">Click Refresh to load.</pre>
+  </div>
 </section>
 
 <section id="tab-profiles" class="hidden">

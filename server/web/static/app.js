@@ -105,7 +105,8 @@ async function showDevice(id) {
     <div class="grid">
       <div class="stat"><div class="v">${esc(d.ups?.product || '–')}</div><div class="k">UPS model</div></div>
       <div class="stat"><div class="v">${esc(d.fw)}</div><div class="k">Firmware</div></div>
-      <div class="stat"><div class="v"><a href="http://${esc(d.ip)}/" target="_blank">${esc(d.ip)}</a></div><div class="k">Device UI</div></div>
+      <div class="stat"><div class="v"><a href="http://${esc(d.ip)}/" target="_blank">${esc(d.ip)}</a>
+        <a href="http://${esc(d.ip)}/api/v1/logs" target="_blank" class="muted" style="font-size:.75rem">(logs)</a></div><div class="k">Device UI</div></div>
       <div class="stat"><div class="v">${d.health?.buffered ?? 0}</div><div class="k">Buffered records</div></div>
       <div class="stat"><div class="v">${d.health?.dropped ?? 0}</div><div class="k">Dropped records</div></div>
       <div class="stat"><div class="v">${d.health ? Math.round(d.health.heap_free / 1024) + ' KB' : '–'}</div><div class="k">Free heap</div></div>
@@ -215,6 +216,24 @@ async function loadEvents() {
      <span class="muted">${esc(e.detail || '')}</span></li>`).join('') ||
     '<li class="muted">No events recorded yet.</li>';
 }
+
+async function loadSrvLog() {
+  try {
+    const t = await fetch('/api/v1/admin/logs').then(r => r.text());
+    const box = $('srvLogBox');
+    box.textContent = t || '(log empty)';
+    box.scrollTop = box.scrollHeight;
+    return t;
+  } catch (e) { toast('Log fetch failed'); return ''; }
+}
+$('srvLogRefresh').onclick = loadSrvLog;
+$('srvLogDownload').onclick = async () => {
+  const t = await loadSrvLog();
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' }));
+  a.download = 'upsmond-log.txt';
+  a.click();
+};
 
 /* ---------- profiles ---------- */
 

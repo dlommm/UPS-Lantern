@@ -57,6 +57,7 @@ border:1px solid var(--line);border-radius:.5rem;padding:.6rem 1.1rem;font-size:
   <button data-tab="status" class="active">Status</button>
   <button data-tab="wifi">WiFi</button>
   <button data-tab="settings">Settings</button>
+  <button data-tab="logs">Logs</button>
   <button data-tab="system">System</button>
 </nav>
 <main>
@@ -148,6 +149,16 @@ border:1px solid var(--line);border-radius:.5rem;padding:.6rem 1.1rem;font-size:
     <input id="cfgUiPass" type="password" placeholder="(unchanged)">
   </div>
   <button class="btn" id="cfgSave">Save settings</button>
+</section>
+
+<section id="tab-logs" class="hidden">
+  <div class="card"><h2>Device log</h2>
+    <button class="btn ghost" id="logRefresh">Refresh</button>
+    <button class="btn ghost" id="logDownload">Download</button>
+    <pre id="logBox" style="margin-top:.8rem;max-height:60vh;overflow:auto;background:#0c1119;
+      border:1px solid var(--line);border-radius:.45rem;padding:.7rem;font-size:.78rem;
+      white-space:pre-wrap;word-break:break-all">Click Refresh to load the recent log.</pre>
+  </div>
 </section>
 
 <section id="tab-system" class="hidden">
@@ -264,6 +275,22 @@ $('cfgSave').onclick=async()=>{
     toast('Settings saved');
     $('cfgMqttPass').value='';$('cfgToken').value='';$('cfgUiPass').value='';
   }catch(e){toast('Save failed')}
+};
+
+async function loadLog(){
+  try{
+    const t=await fetch('/api/v1/logs').then(r=>r.text());
+    const box=$('logBox');box.textContent=t||'(log empty)';
+    box.scrollTop=box.scrollHeight;
+    return t;
+  }catch(e){toast('Log fetch failed');return ''}
+}
+$('logRefresh').onclick=loadLog;
+$('logDownload').onclick=async()=>{
+  const t=await loadLog();
+  const a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));
+  a.download='ups-monitor-log.txt';a.click();
 };
 
 $('txSave').onclick=async()=>{
