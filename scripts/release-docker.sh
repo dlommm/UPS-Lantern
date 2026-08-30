@@ -11,7 +11,9 @@ IMAGE="${1:-registry.ohhcloud.com/dlomm/esp32-ups-mon}"
 VERSION=$(tr -d '[:space:]' < "$ROOT/VERSION")
 
 echo "==> building $IMAGE:$VERSION (+ latest)"
-docker build -f "$ROOT/deploy/Dockerfile.server" \
+# --provenance=false: the registry rejects BuildKit attestation manifests
+# ("blob unknown to registry" on push) — plain image manifests only.
+docker build --provenance=false -f "$ROOT/deploy/Dockerfile.server" \
     -t "$IMAGE:$VERSION" -t "$IMAGE:latest" "$ROOT"
 
 echo "==> pushing"

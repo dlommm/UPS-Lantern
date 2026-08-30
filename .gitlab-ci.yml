@@ -29,7 +29,9 @@ docker-release:
       else
         VERSION=$(tr -d '[:space:]' < VERSION)-dev
       fi
-    - docker build -f deploy/Dockerfile.server -t "$IMAGE:latest" .
+    # --provenance=false: registry rejects attestation manifests
+    - docker build --provenance=false -f deploy/Dockerfile.server -t "$IMAGE:latest" . ||
+      docker build -f deploy/Dockerfile.server -t "$IMAGE:latest" .
     - |
       if [ -n "$CI_COMMIT_TAG" ]; then
         docker tag "$IMAGE:latest" "$IMAGE:$VERSION"
