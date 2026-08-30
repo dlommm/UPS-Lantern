@@ -51,6 +51,38 @@ static bool epoch_offset(int64_t *out)
     return true;
 }
 
+// Persistent upload connection: realtime mode would otherwise pay a TLS
+// handshake per frame. Recreated whenever the URL changes or an error occurs.
+static esp_http_client_handle_t s_up_client;
+static char s_up_url[192];
+
+static void upload_client_drop(void)
+{
+    if (s_up_client) {
+        esp_http_client_cleanup(s_up_client);
+        s_up_client = NULL;
+    }
+}
+
+static esp_http_client_handle_t upload_client_get(const app_cfg_t *cfg)
+{
+    char url[192];
+    snprintf(url, sizeof(url), "%s/api/v1/ingest", cfg->server_url);
+    if (s_up_client && strcmp(url, s_up_url) == 0) return s_up_client;
+
+    upload_client_drop();
+    esp_http_client_config_t hc = {
+        .url = url,
+        .method = HTTP_METHOD_POST,
+        .timeout_ms = 10000,
+        .keep_alive_enable = true,
+        .crt_bundle_attach = esp_crt_bundle_attach,
+    };
+    s_up_client = esp_http_client_init(&hc);
+    if (s_up_client) strlcpy(s_up_url, url, sizeof(s_up_url));
+    return s_up_client;
+}
+
 // POST one frame of records; returns number acked by the server, -1 on error.
 static int upload_frame(const app_cfg_t *cfg, const ups_record_t *recs, size_t n)
 {
@@ -67,18 +99,10 @@ static int upload_frame(const app_cfg_t *cfg, const ups_record_t *recs, size_t n
     hdr->epoch_offset_us = off;
     memcpy(body + sizeof(frame_header_t), recs, n * sizeof(ups_record_t));
 
-    char url[192];
-    snprintf(url, sizeof(url), "%s/api/v1/ingest", cfg->server_url);
     char auth[96];
     snprintf(auth, sizeof(auth), "Bearer %s", cfg->server_token);
 
-    esp_http_client_config_t hc = {
-        .url = url,
-        .method = HTTP_METHOD_POST,
-        .timeout_ms = 10000,
-        .crt_bundle_attach = esp_crt_bundle_attach,
-    };
-    esp_http_client_handle_t client = esp_http_client_init(&hc);
+    esp_http_client_handle_t client = upload_client_get(cfg);
     if (!client) {
         free(body);
         return -1;
@@ -88,23 +112,25 @@ static int upload_frame(const app_cfg_t *cfg, const ups_record_t *recs, size_t n
     esp_http_client_set_header(client, "X-Device-Id", cfg->hostname);
 
     int acked = -1;
-    if (esp_http_client_open(client, body_len) == ESP_OK) {
-        if (esp_http_client_write(client, (char *)body, body_len) == (int)body_len) {
-            esp_http_client_fetch_headers(client);
-            int status = esp_http_client_get_status_code(client);
-            char resp[128] = {0};
-            int rlen = esp_http_client_read_response(client, resp, sizeof(resp) - 1);
-            if (status == 200 && rlen > 0) {
-                cJSON *j = cJSON_Parse(resp);
-                const cJSON *a = j ? cJSON_GetObjectItemCaseSensitive(j, "acked") : NULL;
-                if (cJSON_IsNumber(a)) acked = a->valueint;
-                cJSON_Delete(j);
-            } else if (status != 200) {
-                ESP_LOGW(TAG, "ingest HTTP %d", status);
-            }
+    esp_err_t err = esp_http_client_open(client, body_len);
+    if (err == ESP_OK &&
+        esp_http_client_write(client, (char *)body, body_len) == (int)body_len) {
+        esp_http_client_fetch_headers(client);
+        int status = esp_http_client_get_status_code(client);
+        char resp[128] = {0};
+        int rlen = esp_http_client_read_response(client, resp, sizeof(resp) - 1);
+        if (status == 200 && rlen > 0) {
+            cJSON *j = cJSON_Parse(resp);
+            const cJSON *a = j ? cJSON_GetObjectItemCaseSensitive(j, "acked") : NULL;
+            if (cJSON_IsNumber(a)) acked = a->valueint;
+            cJSON_Delete(j);
+        } else if (status != 200) {
+            ESP_LOGW(TAG, "ingest HTTP %d", status);
         }
+    } else {
+        ESP_LOGW(TAG, "ingest connect/write failed: %s", esp_err_to_name(err));
     }
-    esp_http_client_cleanup(client);
+    if (acked < 0) upload_client_drop(); // connection state unknown — start fresh
     free(body);
     return acked;
 }
@@ -255,11 +281,15 @@ static void do_checkin(const app_cfg_t *cfg, uint32_t *config_rev)
     esp_http_client_set_header(client, "Authorization", auth);
     esp_http_client_set_header(client, "X-Device-Id", cfg->hostname);
 
+    bool ok = false;
     size_t plen = strlen(payload);
-    if (esp_http_client_open(client, plen) == ESP_OK &&
+    esp_err_t err = esp_http_client_open(client, plen);
+    if (err == ESP_OK &&
         esp_http_client_write(client, payload, plen) == (int)plen) {
         esp_http_client_fetch_headers(client);
-        if (esp_http_client_get_status_code(client) == 200) {
+        s_stats.last_http_status = esp_http_client_get_status_code(client);
+        if (s_stats.last_http_status == 200) {
+            ok = true;
             if (report_brownout) s_brownout_reported = true;
             char resp[2048] = {0};
             int rlen = esp_http_client_read_response(client, resp, sizeof(resp) - 1);
@@ -285,6 +315,18 @@ static void do_checkin(const app_cfg_t *cfg, uint32_t *config_rev)
                 }
             }
         }
+    } else {
+        s_stats.last_http_status = 0;
+        ESP_LOGW(TAG, "checkin connect/write failed: %s", esp_err_to_name(err));
+    }
+    if (ok) {
+        s_stats.checkins_ok++;
+    } else {
+        s_stats.checkins_failed++;
+        if (s_stats.checkins_failed <= 3 || s_stats.checkins_failed % 10 == 0) {
+            ESP_LOGW(TAG, "checkin failed (http=%d, fails=%u)",
+                     s_stats.last_http_status, (unsigned)s_stats.checkins_failed);
+        }
     }
     esp_http_client_cleanup(client);
     free(payload);
@@ -298,15 +340,20 @@ static void checkin_task(void *arg)
         app_cfg_get(&cfg);
         if (cfg.server_url[0] != '\0' && net_wifi_is_connected()) {
             do_checkin(&cfg, &config_rev);
+            vTaskDelay(pdMS_TO_TICKS(60000));
+        } else {
+            // Not ready yet — poll cheaply so the first check-in happens
+            // seconds after WiFi/pairing come up, not a minute later.
+            vTaskDelay(pdMS_TO_TICKS(2000));
         }
-        vTaskDelay(pdMS_TO_TICKS(60000));
     }
 }
 
 esp_err_t net_stream_start(void)
 {
-    xTaskCreate(upload_task, "ups_upload", 6144, NULL, 7, NULL);
-    xTaskCreate(checkin_task, "ups_checkin", 6144, NULL, 5, NULL);
+    // 12 KB stacks: both tasks run TLS handshakes (mbedTLS needs ~10 KB).
+    xTaskCreate(upload_task, "ups_upload", 12288, NULL, 7, NULL);
+    xTaskCreate(checkin_task, "ups_checkin", 12288, NULL, 5, NULL);
     ESP_LOGI(TAG, "uploader + check-in started");
     return ESP_OK;
 }

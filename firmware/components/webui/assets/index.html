@@ -72,6 +72,8 @@ border:1px solid var(--line);border-radius:.5rem;padding:.6rem 1.1rem;font-size:
       <div class="stat"><div class="v" id="stTx">–</div><div class="k">WiFi TX power</div></div>
       <div class="stat"><div class="v" id="stUptime">–</div><div class="k">Uptime</div></div>
       <div class="stat"><div class="v" id="stHeap">–</div><div class="k">Free heap</div></div>
+      <div class="stat"><div class="v" id="stSrv">–</div><div class="k">Server link</div></div>
+      <div class="stat"><div class="v" id="stMqtt">–</div><div class="k">MQTT</div></div>
     </div>
     <p id="brownoutWarn" class="muted" style="display:none;color:var(--warn);margin-top:.7rem">
       ⚠ This boot followed a <b>brownout reset</b> — the power supply sagged.
@@ -191,6 +193,13 @@ async function refresh(){
     $('stRssi').textContent=s.wifi.connected?s.wifi.rssi+' dBm':'–';
     $('stTx').textContent=s.wifi.tx_dbm+' dBm'+(s.wifi.tx_auto?' (auto)':'');
     $('brownoutWarn').style.display=s.wifi.brownout_boot?'block':'none';
+    const sv=s.server;
+    $('stSrv').textContent=!sv.configured?'not paired':
+      (sv.checkins_ok&&!sv.checkins_failed?'ok':
+       sv.checkins_ok?`ok (${sv.checkins_failed} fails)`:
+       sv.checkins_failed?`failing (http ${sv.last_http_status})`:'waiting…');
+    $('stSrv').style.color=sv.configured&&sv.checkins_failed>sv.checkins_ok?'var(--bad)':'';
+    $('stMqtt').textContent=sv.mqtt_connected?'connected':'not connected';
     $('stUptime').textContent=fmtUptime(s.uptime_s);
     $('stHeap').textContent=kb(s.heap_free);
     $('sysVer').textContent='v'+s.fw_version;

@@ -16,6 +16,7 @@
 #include "app_cfg_json.h"
 #include "net_wifi.h"
 #include "net_mqtt.h"
+#include "net_stream.h"
 #include "ups_core.h"
 #include "ups_hid.h"
 
@@ -153,6 +154,17 @@ static esp_err_t status_handler(httpd_req_t *req)
     cJSON_AddNumberToObject(wifi, "tx_dbm", net_wifi_tx_power_dbm());
     cJSON_AddBoolToObject(wifi, "tx_auto", net_wifi_tx_auto());
     cJSON_AddBoolToObject(wifi, "brownout_boot", net_wifi_boot_brownout());
+
+    net_stream_stats_t link;
+    net_stream_get_stats(&link);
+    cJSON *srv = cJSON_AddObjectToObject(root, "server");
+    cJSON_AddBoolToObject(srv, "configured", link.configured);
+    cJSON_AddNumberToObject(srv, "checkins_ok", link.checkins_ok);
+    cJSON_AddNumberToObject(srv, "checkins_failed", link.checkins_failed);
+    cJSON_AddNumberToObject(srv, "uploads_ok", link.uploads_ok);
+    cJSON_AddNumberToObject(srv, "uploads_failed", link.uploads_failed);
+    cJSON_AddNumberToObject(srv, "last_http_status", link.last_http_status);
+    cJSON_AddBoolToObject(srv, "mqtt_connected", net_mqtt_connected());
 
     ups_info_t info;
     ups_core_get_info(&info);

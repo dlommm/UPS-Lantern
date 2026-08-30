@@ -21,6 +21,9 @@ typedef struct {
     bool healthy;          // last upload succeeded
     uint32_t uploads_ok;
     uint32_t uploads_failed;
+    uint32_t checkins_ok;
+    uint32_t checkins_failed;
+    int last_http_status;  // last check-in HTTP status (0 = transport error)
     int64_t last_ok_us;
 } net_stream_stats_t;
 
