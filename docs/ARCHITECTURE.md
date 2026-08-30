@@ -148,7 +148,9 @@ Built and verified:
 - ✅ M5 — Go server: ingest → VictoriaMetrics, device registry (JSON store), profiles + per-device overrides with rev-based push, events timeline via MQTT watcher, fleet dashboard (uPlot charts incl. sub-second export), firmware upload/rollout/pinning, Dockerfile + compose + Unraid template. `go test ./...` green; **E2E verified in Docker: synthetic frame → ingest → VM → dashboard query returns 250 ms-spaced samples.**
 - ✅ M6 (core) — OTA client (esp_https_ota, A/B + bootloader rollback + boot confirmation), ESP Web Tools flasher page (bundled locally) with Improv WiFi serial provisioning on-device and browser-side auto-pairing (reads device IP over serial, pushes server URL + join token via CORS-enabled device API). `scripts/publish-firmware.sh` publishes builds.
 
-Still open (M7 backlog): self-test/beeper controls, energy (kWh) sensor, battery-health trend analytics, alerting channels (webhooks/ntfy/Pushover/Telegram/email), spill-to-flash, coredump upload, staged canary rollouts with crash-loop auto-halt, per-device tokens (currently one shared join token), device UI SSE (currently 2 s polling), NUT server hardening (currently read-only subset, no auth).
+- ✅ M7 (v0.1.9, validated on a live CyberPower CP1500PFCLCDa) — energy Wh integration (NVS-persisted, HA total_increasing), self-test + beeper controls (device UI / fleet UI / HA button+switch), coredump upload to the server with admin download UI, alerting channels (webhook/ntfy/Pushover/Telegram) with test button, server-side offline/online detection, battery-health (runtime) + energy charts, remote log rings on device and server.
+
+Still open: spill-to-flash, staged canary rollouts with crash-loop auto-halt, per-device tokens (currently one shared join token), device UI SSE (currently 2 s polling), NUT server hardening (read-only subset, no auth), email alerting (SMTP).
 
 ## Verification
 
