@@ -4,6 +4,18 @@
 
 const status = msg => { document.getElementById('pairStatus').textContent = msg; };
 
+// Warn up front when the server has no firmware published yet — ESP Web Tools
+// only says "Failed to download manifest", which explains nothing.
+(async () => {
+  try {
+    const r = await fetch('/flash/manifest.json');
+    if (r.status === 404) {
+      document.getElementById('pubOrigin').textContent = location.origin;
+      document.getElementById('fwWarning').style.display = 'block';
+    }
+  } catch (e) { /* server unreachable; the install button will surface it */ }
+})();
+
 const MAGIC = [0x49, 0x4D, 0x50, 0x52, 0x4F, 0x56]; // "IMPROV"
 const T_CURRENT_STATE = 0x01, T_RPC_RESULT = 0x04, T_RPC_COMMAND = 0x03;
 const CMD_GET_CURRENT_STATE = 0x02;

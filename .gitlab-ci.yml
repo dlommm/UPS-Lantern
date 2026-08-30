@@ -2,6 +2,26 @@ stages:
   - test
   - release
 
+# Builds the ESP32 firmware so docker-release can bake it into the server
+# image (the flasher + OTA then work with zero manual publishing).
+firmware-build:
+  stage: test
+  tags: [Linux]
+  image: espressif/idf:v5.5.1
+  script:
+    - cd firmware && idf.py build && cd ..
+    - mkdir -p firmware-dist
+    - cp firmware/build/ups_monitor.bin firmware-dist/
+    - cp firmware/build/bootloader/bootloader.bin firmware-dist/
+    - cp firmware/build/partition_table/partition-table.bin firmware-dist/
+    - cp firmware/build/ota_data_initial.bin firmware-dist/
+    - cp VERSION firmware-dist/VERSION
+  artifacts:
+    paths: [firmware-dist/]
+    expire_in: 1 week
+  rules:
+    - if: $CI_COMMIT_BRANCH || $CI_COMMIT_TAG
+
 server-tests:
   stage: test
   tags: [Linux]
@@ -20,6 +40,7 @@ docker-release:
   image: docker:27
   services:
     - docker:27-dind
+  needs: [firmware-build, server-tests]
   variables:
     IMAGE: $CI_REGISTRY_IMAGE
   before_script:

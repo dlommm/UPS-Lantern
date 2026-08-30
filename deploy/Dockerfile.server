@@ -10,6 +10,9 @@ RUN apk add --no-cache ca-certificates tzdata su-exec && \
     mkdir -p /data && chown nobody:nobody /data
 COPY --from=build /upsmond /usr/local/bin/upsmond
 COPY deploy/entrypoint.sh /entrypoint.sh
+# Bundled ESP32 firmware (populated by CI / release-docker.sh); the entrypoint
+# seeds it into /data/firmware so the browser flasher + OTA work out of the box.
+COPY firmware-dist/ /firmware-dist/
 RUN chmod +x /entrypoint.sh
 ENV UPSMOND_ADDR=:8080 \
     UPSMOND_DATA=/data \

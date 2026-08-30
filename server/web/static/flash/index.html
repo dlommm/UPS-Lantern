@@ -12,11 +12,22 @@
   <span class="sub"><a href="/">← back to fleet</a></span></header>
 <main style="max-width:680px">
 
+<div class="card" id="fwWarning" style="border-color:var(--warn);display:none">
+  <h2 style="color:var(--warn)">No firmware on this server yet</h2>
+  <p class="muted">The flasher needs firmware images published to this server first.
+  From a machine with the repo + ESP-IDF, run:</p>
+  <p><code id="pubCmd">scripts/publish-firmware.sh <span id="pubOrigin"></span></code></p>
+  <p class="muted" style="margin-top:.5rem">This page enables itself automatically
+  once firmware is available.</p>
+</div>
+
 <div class="card">
   <h2>Step 1 — Flash the firmware</h2>
   <p class="muted" style="margin-bottom:.8rem">
     Plug the ESP32-S3 board into this computer using its <b>UART</b> USB port,
-    then click Install. When asked, pick the serial port that appears.
+    then click Install. When asked, pick the port named like
+    <b>"USB Single Serial"</b> / <b>CP210x</b> / <b>CH340</b> — <em>not</em>
+    "USB JTAG/serial debug unit" (that's the board's other USB port).
     After flashing, the installer asks for your WiFi — enter it there.
   </p>
   <esp-web-install-button manifest="/flash/manifest.json">
@@ -24,6 +35,21 @@
     <span slot="unsupported" class="muted">This browser doesn't support Web Serial —
       use Chrome or Edge on desktop.</span>
   </esp-web-install-button>
+  <details style="margin-top:.9rem">
+    <summary class="muted" style="cursor:pointer">"Failed to open serial port"?</summary>
+    <ul class="muted" style="margin:.5rem 0 0 1.2rem;line-height:1.8">
+      <li>Close anything else using the port: serial monitors
+        (<code>idf.py monitor</code>), Arduino IDE, ESPHome dashboard, other browser
+        tabs with this page open.</li>
+      <li>Unplug the board, plug it back in, and try again.</li>
+      <li>Linux: your user needs the serial group
+        (<code>sudo usermod -aG dialout $USER</code>, then log out/in) and
+        <code>brltty</code> is known to steal CH34x ports
+        (<code>sudo systemctl stop brltty brltty.path</code>).</li>
+      <li>Windows: if the port opens for another app but not the browser, close that
+        app; if no port appears at all, install the CP210x/CH340 driver.</li>
+    </ul>
+  </details>
 </div>
 
 <div class="card">
