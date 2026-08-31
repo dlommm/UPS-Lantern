@@ -5,53 +5,92 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>UPS Monitor</title>
 <style>
-:root{--bg:#0f1420;--card:#1a2233;--line:#2a3550;--text:#e6ecf7;--muted:#8b98b3;
---accent:#4da3ff;--ok:#3ecf8e;--warn:#f5b83d;--bad:#f56b6b;font-size:15px}
+:root{--bg:#161826;--card:#232532;--text:#e9e9ed;--t2:#9397ab;--dim:#75798c;--faint:#595d6c;
+--acc:#9184d9;--accl:#d2cefd;--chip:#292b31;--chipt:#b2b6ca;
+--ok:oklch(0.72 0.09 165);--okbg:oklch(0.28 0.05 165);--okt:oklch(0.8 0.09 165);
+--warn:oklch(0.78 0.1 80);--warnt:oklch(0.85 0.09 80);--warnbg:oklch(0.35 0.06 80);
+--bad:oklch(0.62 0.13 25);--badt:oklch(0.8 0.1 25);--badb:oklch(0.42 0.1 25);
+--line:rgba(233,233,237,.08);--linein:rgba(233,233,237,.16)}
 *{box-sizing:border-box;margin:0}
-body{background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;min-height:100vh}
-header{display:flex;align-items:center;gap:.6rem;padding:.9rem 1.2rem;border-bottom:1px solid var(--line)}
-header h1{font-size:1.05rem;font-weight:600}
-header .dot{width:.6rem;height:.6rem;border-radius:50%;background:var(--bad)}
+body{background:var(--bg);color:var(--text);font:400 13px/1.5 system-ui,sans-serif;min-height:100vh}
+a{color:var(--acc);text-decoration:none}
+:focus{outline:none}:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+header{display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid var(--line);
+max-width:860px;margin:0 auto}
+header .dot{width:8px;height:8px;border-radius:50%;background:var(--bad);flex:none}
 header .dot.on{background:var(--ok)}
-header .sub{color:var(--muted);font-size:.8rem;margin-left:auto}
-nav{display:flex;gap:.25rem;padding:.6rem 1.2rem 0}
-nav button{background:none;border:none;color:var(--muted);padding:.5rem .9rem;cursor:pointer;
-border-radius:.5rem .5rem 0 0;font-size:.9rem}
-nav button.active{color:var(--text);background:var(--card)}
-main{padding:1.2rem;max-width:820px;margin:0 auto}
-.card{background:var(--card);border:1px solid var(--line);border-radius:.7rem;padding:1rem 1.1rem;margin-bottom:1rem}
-.card h2{font-size:.8rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted);margin-bottom:.8rem}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:.8rem}
-.stat .v{font-size:1.25rem;font-weight:600}
-.stat .k{color:var(--muted);font-size:.75rem;margin-top:.15rem}
-label{display:block;color:var(--muted);font-size:.8rem;margin:.7rem 0 .25rem}
-input,select{width:100%;background:#0c1119;border:1px solid var(--line);border-radius:.45rem;
-color:var(--text);padding:.5rem .6rem;font-size:.9rem}
-input:focus,select:focus{outline:none;border-color:var(--accent)}
-button.btn{background:var(--accent);color:#08101f;border:none;border-radius:.5rem;
-padding:.55rem 1.1rem;font-weight:600;font-size:.9rem;cursor:pointer;margin-top:1rem}
-button.btn.ghost{background:none;border:1px solid var(--line);color:var(--text)}
-button.btn.danger{background:var(--bad);color:#fff}
-.row{display:flex;gap:.8rem;flex-wrap:wrap}
-.row>div{flex:1;min-width:200px}
-.nets{margin-top:.6rem;display:flex;flex-direction:column;gap:.3rem;max-height:230px;overflow:auto}
-.nets button{display:flex;justify-content:space-between;background:#0c1119;border:1px solid var(--line);
-border-radius:.45rem;color:var(--text);padding:.5rem .7rem;cursor:pointer;font-size:.9rem}
-.nets button:hover{border-color:var(--accent)}
-.toast{position:fixed;bottom:1.2rem;left:50%;transform:translateX(-50%);background:var(--card);
-border:1px solid var(--line);border-radius:.5rem;padding:.6rem 1.1rem;font-size:.9rem;display:none}
-.hidden{display:none}
-.muted{color:var(--muted);font-size:.85rem}
-.check{display:flex;align-items:center;gap:.5rem;margin:.7rem 0}
-.check input{width:auto}
-.check label{margin:0;color:var(--text);font-size:.9rem}
+header h1{font-size:14.5px;font-weight:600}
+header .sub{font-size:11px;color:var(--dim)}
+header .fw{margin-left:auto;font-size:11px;color:var(--dim)}
+nav{display:flex;gap:2px;padding:10px 20px 0;font-size:12.5px;max-width:860px;margin:0 auto}
+nav button{background:none;border:none;color:var(--t2);padding:6px 12px;cursor:pointer;
+border-radius:8px 8px 0 0;font:inherit;min-height:32px}
+nav button.active{color:var(--accl);background:var(--card);font-weight:500}
+main{padding:16px 20px 20px;max-width:860px;margin:0 auto;display:flex;flex-direction:column;gap:12px}
+section{display:flex;flex-direction:column;gap:12px}
+.card{background:var(--card);border-radius:8px;padding:14px 16px}
+.ct{font-size:12.5px;font-weight:600}
+.hint{font-size:11px;color:var(--dim);line-height:1.6}
+.hf{font-size:10.5px;color:var(--faint)}
+.grid{display:grid;gap:12px 10px}
+.g6{grid-template-columns:repeat(6,1fr)}.g5{grid-template-columns:repeat(5,1fr)}
+.g4{grid-template-columns:repeat(4,1fr)}.g2{grid-template-columns:1fr 1fr}
+@media(max-width:560px){.g6,.g5,.g4{grid-template-columns:repeat(3,1fr)}.g2{grid-template-columns:1fr}}
+.stat .v{font-size:17px;font-weight:600}.stat .vs{font-size:14px;font-weight:600}
+.stat .k{font-size:10.5px;color:var(--dim);margin-top:1px}
+.tag{display:inline-flex;font-size:10px;letter-spacing:.06em;padding:2px 8px;border-radius:6px}
+.tag-ok{background:var(--okbg);color:var(--okt)}.tag-warn{background:var(--warnbg);color:var(--warnt)}
+.tag-n{background:var(--chip);color:var(--chipt)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;cursor:pointer;
+font:500 12px/1.2 system-ui,sans-serif;color:var(--text);background:none;
+border:1px solid transparent;padding:5px 12px;border-radius:8px;min-height:32px}
+.btn:disabled{opacity:.5;cursor:not-allowed}
+.btn-p{color:var(--acc);border-color:var(--acc)}
+.btn-p:hover:not(:disabled){background:rgba(145,132,217,.12)}
+.btn-s{border-color:rgba(233,233,237,.12)}
+.btn-s:hover{background:rgba(233,233,237,.06)}
+.btn-g{color:var(--acc)}.btn-g:hover{background:rgba(145,132,217,.1)}
+.btn-d{color:var(--badt);border-color:var(--badb)}
+label{display:block;font-size:12px;margin-bottom:5px;color:var(--t2)}
+.in{width:100%;min-height:32px;padding:6px 10px;font:inherit;font-size:13px;color:var(--text);
+caret-color:var(--acc);background:var(--bg);border:1px solid var(--linein);border-radius:8px}
+.in:focus-visible{border-color:var(--acc);outline:none}
+.seg{display:inline-flex;overflow:hidden;border:1px solid rgba(233,233,237,.12);border-radius:8px}
+.seg button{background:none;border:none;color:var(--t2);padding:5px 12px;font:inherit;font-size:11.5px;
+cursor:pointer;min-height:30px}
+.seg button+button{border-left:1px solid rgba(233,233,237,.1)}
+.seg button.active{color:var(--acc);box-shadow:inset 0 0 0 1px var(--acc)}
+.chiprow{display:flex;gap:4px}
+.chip{font-size:10.5px;padding:2px 9px;border-radius:6px;color:var(--t2);cursor:pointer;
+border:1px solid rgba(233,233,237,.12);background:none;font:inherit;min-height:24px}
+.chip.active{color:var(--accl);border-color:var(--acc)}
+.check{display:flex;align-items:center;gap:8px;cursor:pointer;font-size:12.5px}
+.check input{accent-color:var(--acc);width:14px;height:14px;margin:0}
+.well{background:var(--bg);border-radius:8px;padding:12px 14px;
+font:10.5px/1.9 ui-monospace,Menlo,monospace;color:var(--t2);overflow:auto}
+.net{display:flex;align-items:center;gap:10px;background:var(--bg);border:1px solid rgba(233,233,237,.1);
+border-radius:8px;padding:8px 12px;font-size:12.5px;cursor:pointer;width:100%;text-align:left;
+color:var(--text);font-family:inherit;min-height:36px}
+.net:hover{border-color:var(--acc)}
+.net.cur{border-color:var(--acc);cursor:default}
+.dotl{display:inline-flex;align-items:center;gap:6px;font-size:11px}
+.dotl i{width:5px;height:5px;border-radius:50%;flex:none;font-style:normal}
+.stepn{flex:none;width:22px;height:22px;border-radius:50%;background:rgba(145,132,217,.15);
+color:var(--accl);display:grid;place-items:center;font-size:11px;font-weight:600}
+.warnln{font-size:11px;color:var(--warnt);margin-top:10px}
+.mrow{display:flex;gap:14px}
+.mrow .mt{color:var(--faint);flex:none;width:96px}
+.toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--card);
+border-radius:8px;padding:9px 16px;font-size:12.5px;display:none;box-shadow:0 6px 18px rgba(0,0,0,.55)}
+.hidden{display:none!important}
 </style>
 </head>
 <body>
 <header>
-  <span class="dot" id="wifiDot"></span>
+  <span class="dot" id="hdrDot"></span>
   <h1 id="devName">UPS Monitor</h1>
-  <span class="sub" id="fwVer"></span>
+  <span class="sub" id="hdrSub"></span>
+  <span class="fw" id="fwVer"></span>
 </header>
 <nav>
   <button data-tab="status" class="active">Status</button>
@@ -63,118 +102,222 @@ border:1px solid var(--line);border-radius:.5rem;padding:.6rem 1.1rem;font-size:
 <main>
 
 <section id="tab-status">
-  <div class="card"><h2>UPS</h2>
-    <div id="upsBox" class="muted">No UPS detected.</div>
-    <div id="upsVals" class="grid" style="margin-top:.8rem"></div>
-    <div id="upsCtl" class="hidden" style="margin-top:.6rem">
-      <button class="btn ghost" id="testBtn">Run self-test</button>
-      <button class="btn ghost" id="beeperBtn">Beeper: –</button>
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
+      <span class="ct" id="upsModel">No UPS detected</span>
+      <span id="upsTag"></span>
+      <div style="margin-left:auto;display:flex;gap:8px" id="upsCtl">
+        <button class="btn btn-s" id="testBtn">Run self-test</button>
+        <button class="btn btn-s" id="beeperBtn">Beeper: –</button>
+      </div>
     </div>
+    <div class="grid g6" id="upsGrid"><span class="hint">Waiting for UPS data…</span></div>
   </div>
-  <div class="card"><h2>Device</h2>
-    <div class="grid">
-      <div class="stat"><div class="v" id="stIp">–</div><div class="k">IP address</div></div>
-      <div class="stat"><div class="v" id="stRssi">–</div><div class="k">WiFi signal</div></div>
-      <div class="stat"><div class="v" id="stTx">–</div><div class="k">WiFi TX power</div></div>
-      <div class="stat"><div class="v" id="stUptime">–</div><div class="k">Uptime</div></div>
-      <div class="stat"><div class="v" id="stHeap">–</div><div class="k">Free heap</div></div>
-      <div class="stat"><div class="v" id="stSrv">–</div><div class="k">Server link</div></div>
-      <div class="stat"><div class="v" id="stMqtt">–</div><div class="k">MQTT</div></div>
+  <div class="card">
+    <div class="ct" style="margin-bottom:10px">Device</div>
+    <div class="grid g5">
+      <div class="stat"><div class="vs" id="stRssi">–</div><div class="k">WiFi signal</div></div>
+      <div class="stat"><div class="vs" id="stTx">–</div><div class="k">TX power</div></div>
+      <div class="stat"><div class="vs" id="stUptime">–</div><div class="k">Uptime</div></div>
+      <div class="stat"><div class="vs" id="stSrv">–</div><div class="k">Server link</div></div>
+      <div class="stat"><div class="vs" id="stMqtt">–</div><div class="k">MQTT / HA</div></div>
     </div>
-    <p id="brownoutWarn" class="muted" style="display:none;color:var(--warn);margin-top:.7rem">
-      ⚠ This boot followed a <b>brownout reset</b> — the power supply sagged.
-      TX power was auto-reduced; use a stronger USB port/charger and a short
-      cable for full performance.</p>
+    <p class="warnln hidden" id="brownoutWarn">This boot followed a brownout reset — the power supply sagged.
+      TX power was auto-reduced; use a stronger USB port/charger and a short cable for full performance.</p>
+  </div>
+  <div class="card">
+    <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px">
+      <span class="ct">Raw HID inspector</span>
+      <span class="hf">live · value changes as they’re polled</span>
+      <button class="btn btn-g" style="margin-left:auto;font-size:11px" id="hidPause">Pause</button>
+    </div>
+    <div class="well" id="hidRows" style="max-height:260px"><span class="hf">Waiting for changes…</span></div>
   </div>
 </section>
 
 <section id="tab-wifi" class="hidden">
-  <div class="card"><h2>WiFi setup</h2>
-    <p class="muted">Pick your network and enter its password. The device keeps this page
-    reachable until the new connection succeeds.</p>
-    <button class="btn ghost" id="scanBtn">Scan networks</button>
-    <div class="nets" id="nets"></div>
-    <label>Network name (SSID)</label><input id="ssid" autocomplete="off">
-    <label>Password</label><input id="wifiPass" type="password" autocomplete="off">
-    <button class="btn" id="wifiSave">Connect</button>
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:10px">
+      <div style="flex:1">
+        <div class="ct" id="wifiConnTitle">Not connected</div>
+        <div class="hint" id="wifiConnSub" style="margin-top:2px"></div>
+      </div>
+      <div style="text-align:right">
+        <div style="display:flex;align-items:flex-end;gap:2px;justify-content:flex-end;height:16px" id="sigBars"></div>
+        <div class="hf" id="sigLabel" style="margin-top:3px"></div>
+      </div>
+    </div>
   </div>
-  <div class="card"><h2>WiFi radio</h2>
-    <label>TX power</label>
-    <select id="cfgTx">
-      <option value="0">Auto — full power, back off on brownout (recommended)</option>
-      <option value="20">20 dBm — maximum</option>
-      <option value="17">17 dBm</option>
-      <option value="14">14 dBm</option>
-      <option value="11">11 dBm</option>
-      <option value="8">8 dBm — minimum (weak power supplies)</option>
-    </select>
-    <p class="muted" style="margin-top:.5rem">Auto steps down 4 dBm after a
-    brownout-caused reboot and recovers 2 dBm per 24 h of stable uptime.</p>
-    <button class="btn" id="txSave">Apply</button>
+  <div class="card">
+    <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:4px">
+      <span class="ct">Switch network</span>
+      <button class="btn btn-s" style="margin-left:auto;font-size:11.5px" id="scanBtn">Scan again</button>
+    </div>
+    <div class="hint" style="margin-bottom:10px">Pick a network and enter its password. This page stays
+      reachable until the new connection actually works — you can't lock yourself out.
+      Note: must be 2.4&nbsp;GHz; ESP32 radios can't see 5/6&nbsp;GHz networks.</div>
+    <div id="nets" style="display:flex;flex-direction:column;gap:5px"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;margin-top:10px;align-items:end">
+      <div><label>Network (SSID)</label><input class="in" id="ssid" autocomplete="off"></div>
+      <div><label>Password</label><input class="in" id="wifiPass" type="password" autocomplete="off"></div>
+      <button class="btn btn-p" id="wifiSave" style="padding:7px 16px">Connect</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ct" style="margin-bottom:4px">Radio power</div>
+    <div class="hint" style="margin-bottom:10px">Leave this on Auto. If the board's USB power is weak, full
+      transmit power can crash it (a "brownout") — Auto backs off 4&nbsp;dBm after a brownout and creeps
+      back 2&nbsp;dBm per stable day.</div>
+    <div class="seg" id="txSeg">
+      <button data-v="0">Auto (recommended)</button>
+      <button data-v="20">20 dBm max</button>
+      <button data-v="14">14 dBm</button>
+      <button data-v="8">8 dBm min</button>
+    </div>
+    <div class="warnln hidden" id="txWarn"></div>
   </div>
 </section>
 
 <section id="tab-settings" class="hidden">
-  <div class="card"><h2>Identity</h2>
-    <div class="row">
-      <div><label>Device name</label><input id="cfgName"></div>
-      <div><label>Hostname (mDNS)</label><input id="cfgHost"></div>
+  <div class="card">
+    <div class="ct" style="margin-bottom:2px">MQTT / Home Assistant</div>
+    <div class="hint" style="margin-bottom:14px">Connect once and the UPS shows up in Home Assistant
+      automatically — sensors, on-battery alerts, a self-test button and energy for the Energy
+      dashboard. No YAML.</div>
+    <div style="display:flex;gap:12px;margin-bottom:12px">
+      <div class="stepn">1</div>
+      <div style="flex:1">
+        <label>Broker address</label><input class="in" id="cfgMqtt" placeholder="mqtt://192.168.1.10:1883">
+        <div class="hf" style="margin-top:4px">Using the Mosquitto add-on? The address is your Home Assistant IP, port 1883.</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:12px;margin-bottom:12px">
+      <div class="stepn">2</div>
+      <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div><label>Username</label><input class="in" id="cfgMqttUser"></div>
+        <div><label>Password</label><input class="in" id="cfgMqttPass" type="password" placeholder="(unchanged)"></div>
+        <div class="hf" style="grid-column:1/-1">Any Home Assistant user works, or create one just for this in HA → Settings → People.</div>
+      </div>
+    </div>
+    <div style="display:flex;gap:12px">
+      <div class="stepn">3</div>
+      <div style="flex:1">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+          <button class="btn btn-p" id="mqttTest">Test &amp; save</button>
+          <span class="dotl" id="mqttResult"></span>
+        </div>
+        <div class="hf" style="margin-top:6px">Saves the broker settings, then watches the connection — you'll see here whether it worked.</div>
+      </div>
+    </div>
+    <div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(233,233,237,.07)">
+      <a href="#" id="mqttAdvToggle" style="font-size:11px">Advanced: discovery prefix · min publish interval ▾</a>
+      <div class="hidden" id="mqttAdv" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
+        <div><label>Discovery prefix</label><input class="in" id="cfgHaPrefix"></div>
+        <div><label>Min publish interval (ms)</label><input class="in" id="cfgMqttMin" type="number" min="0" max="60000"></div>
+      </div>
     </div>
   </div>
-  <div class="card"><h2>MQTT / Home Assistant</h2>
-    <label>Broker URI</label><input id="cfgMqtt" placeholder="mqtt://192.168.1.10:1883">
-    <div class="row">
-      <div><label>Username</label><input id="cfgMqttUser"></div>
-      <div><label>Password</label><input id="cfgMqttPass" type="password" placeholder="(unchanged)"></div>
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:2px">
+      <span class="ct">Fleet server</span><span class="dotl" id="srvPaired"></span>
     </div>
-    <div class="row">
-      <div><label>Discovery prefix</label><input id="cfgHaPrefix"></div>
-      <div><label>Min publish interval (ms)</label><input id="cfgMqttMin" type="number" min="0" max="60000"></div>
+    <div class="hint" style="margin-bottom:10px" id="srvBlurb"></div>
+    <a href="#" id="srvAdvToggle" style="font-size:11px">Re-pair with a different server ▾</a>
+    <div class="hidden" id="srvAdv" style="margin-top:10px">
+      <div class="grid g2">
+        <div><label>Server URL</label><input class="in" id="cfgServer" placeholder="http://192.168.1.10:8080"></div>
+        <div><label>Pairing token</label><input class="in" id="cfgToken" type="password" placeholder="(unchanged)"></div>
+      </div>
+      <div class="grid g2" style="margin-top:8px">
+        <div><label>Upload mode</label>
+          <div class="seg" id="upSeg" style="display:flex">
+            <button data-v="0" style="flex:1">Realtime</button>
+            <button data-v="1" style="flex:1">Batched</button>
+            <button data-v="2" style="flex:1">Auto</button>
+          </div></div>
+        <div><label>Batch interval (s, batched/auto)</label><input class="in" id="cfgBatch" type="number" min="5" max="600"></div>
+      </div>
     </div>
   </div>
-  <div class="card"><h2>Fleet server</h2>
-    <label>Server URL</label><input id="cfgServer" placeholder="http://192.168.1.10:8080">
-    <label>Pairing token</label><input id="cfgToken" type="password" placeholder="(unchanged)">
-    <label>Upload mode</label>
-    <select id="cfgUpload">
-      <option value="0">Realtime — push every change instantly (default)</option>
-      <option value="1">Batched — accumulate, then send on an interval</option>
-      <option value="2">Auto — realtime, fall back to batching on weak links</option>
-    </select>
-    <label>Batch interval (seconds, batched/auto)</label>
-    <input id="cfgBatch" type="number" min="5" max="600">
+  <div class="card">
+    <div class="ct" style="margin-bottom:8px">Identity</div>
+    <div class="grid g2">
+      <div><label>Device name</label><input class="in" id="cfgName"></div>
+      <div><label>Hostname (mDNS)</label><input class="in" id="cfgHost"></div>
+    </div>
   </div>
-  <div class="card"><h2>UPS &amp; features</h2>
-    <label>HID poll interval (ms)</label><input id="cfgPoll" type="number" min="100" max="10000">
-    <div class="check"><input type="checkbox" id="cfgNut"><label for="cfgNut">NUT server (lets Unraid/Proxmox/NAS shut down via this device)</label></div>
-    <div class="check"><input type="checkbox" id="cfgSpill"><label for="cfgSpill">Spill buffer to flash during long outages (wears flash slowly)</label></div>
+  <div class="card">
+    <div class="ct" style="margin-bottom:8px">UPS &amp; features</div>
+    <div style="display:grid;grid-template-columns:1fr 2fr;gap:10px;align-items:end">
+      <div><label>HID poll interval (ms)</label><input class="in" id="cfgPoll" type="number" min="100" max="10000"></div>
+      <div style="display:flex;flex-direction:column;gap:8px;padding-bottom:2px">
+        <label class="check" style="margin:0;color:var(--text);font-size:12.5px">
+          <input type="checkbox" id="cfgNut">NUT server — lets Unraid / Proxmox / NAS shut down via this device</label>
+        <label class="check" style="margin:0;color:var(--text);font-size:12.5px">
+          <input type="checkbox" id="cfgSpill">Spill buffer to flash during long outages (wears flash slowly)</label>
+      </div>
+    </div>
   </div>
-  <div class="card"><h2>Security</h2>
+  <div class="card">
+    <div class="ct" style="margin-bottom:8px">Security</div>
     <label>Web UI password (user: admin, empty = no auth)</label>
-    <input id="cfgUiPass" type="password" placeholder="(unchanged)">
+    <input class="in" id="cfgUiPass" type="password" placeholder="(unchanged)" style="max-width:300px">
   </div>
-  <button class="btn" id="cfgSave">Save settings</button>
+  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+    <button class="btn btn-p" id="cfgSave">Save settings</button>
+    <span class="hint">Secrets are only sent when changed.</span>
+  </div>
 </section>
 
 <section id="tab-logs" class="hidden">
-  <div class="card"><h2>Device log</h2>
-    <button class="btn ghost" id="logRefresh">Refresh</button>
-    <button class="btn ghost" id="logDownload">Download</button>
-    <pre id="logBox" style="margin-top:.8rem;max-height:60vh;overflow:auto;background:#0c1119;
-      border:1px solid var(--line);border-radius:.45rem;padding:.7rem;font-size:.78rem;
-      white-space:pre-wrap;word-break:break-all">Click Refresh to load the recent log.</pre>
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap">
+      <span class="ct">Device log</span>
+      <div class="chiprow" style="margin-left:10px">
+        <button class="chip active" data-lf="all">All</button>
+        <button class="chip" data-lf="warn">Warnings+</button>
+        <button class="chip" data-lf="ups">UPS only</button>
+      </div>
+      <div style="margin-left:auto;display:flex;gap:8px">
+        <button class="chip" id="logFollow" style="display:inline-flex;align-items:center;gap:6px;font-size:11px;padding:3px 10px">
+          <i style="width:5px;height:5px;border-radius:50%;background:var(--ok);font-style:normal"></i>Follow</button>
+        <button class="btn btn-s" style="font-size:11.5px;padding:3px 10px" id="logDownload">Download</button>
+      </div>
+    </div>
+    <div class="well" id="logBox" style="max-height:60vh">Loading…</div>
+    <div class="hf" style="margin-top:8px">Kept in RAM (recent history only). Download before rebooting if you
+      need it. The fleet server keeps device events long-term.</div>
   </div>
 </section>
 
 <section id="tab-system" class="hidden">
-  <div class="card"><h2>System</h2>
-    <div class="grid">
-      <div class="stat"><div class="v" id="sysVer">–</div><div class="k">Firmware</div></div>
-      <div class="stat"><div class="v" id="sysMinHeap">–</div><div class="k">Min free heap</div></div>
-      <div class="stat"><div class="v" id="sysPsram">–</div><div class="k">Free PSRAM</div></div>
+  <div class="card">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+      <span class="ct">Firmware</span>
+      <span style="font-size:11px;color:var(--okt)" id="sysFwLine"></span>
     </div>
-    <button class="btn ghost" id="rebootBtn">Reboot</button>
-    <button class="btn danger" id="resetBtn">Factory reset</button>
+    <div class="grid g4">
+      <div class="stat"><div class="vs" id="sysUptime">–</div><div class="k">Uptime</div></div>
+      <div class="stat"><div class="vs" id="sysReset">–</div><div class="k">Last reset</div></div>
+      <div class="stat"><div class="vs" id="sysMinHeap">–</div><div class="k">Min free heap</div></div>
+      <div class="stat"><div class="vs" id="sysPsram">–</div><div class="k">Free PSRAM</div></div>
+    </div>
+  </div>
+  <div class="card">
+    <div class="ct" style="margin-bottom:4px">Restart</div>
+    <div class="hint" style="margin-bottom:10px">Safe anytime — buffered UPS data survives a reboot and uploads
+      afterwards. The UPS itself is never interrupted.</div>
+    <button class="btn btn-s" id="rebootBtn">Reboot device</button>
+  </div>
+  <div class="card" style="box-shadow:0 0 0 1px var(--badb)">
+    <div class="ct" style="margin-bottom:4px;color:var(--badt)">Factory reset</div>
+    <div class="hint" style="margin-bottom:10px">Erases WiFi, MQTT and pairing — the board goes back to setup
+      mode as if freshly flashed. You'd re-add it from the server's Add-device page. Type the device name to
+      confirm.</div>
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+      <input class="in" id="resetConfirm" style="max-width:260px;font-size:12px">
+      <button class="btn btn-d" id="resetBtn" disabled>Erase everything</button>
+    </div>
   </div>
 </section>
 
@@ -184,64 +327,133 @@ border:1px solid var(--line);border-radius:.5rem;padding:.6rem 1.1rem;font-size:
 const $=id=>document.getElementById(id);
 const api=(p,opt)=>fetch('/api/v1/'+p,opt).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
 let toastTimer;
-function toast(msg){const t=$('toast');t.textContent=msg;t.style.display='block';
+function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';
 clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',3500)}
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
   document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
   b.classList.add('active');
   document.querySelectorAll('main section').forEach(s=>s.classList.add('hidden'));
   $('tab-'+b.dataset.tab).classList.remove('hidden');
+  if(b.dataset.tab==='logs')loadLog();
 });
 
-function fmtUptime(s){if(s<3600)return Math.floor(s/60)+'m';
-if(s<86400)return Math.floor(s/3600)+'h '+Math.floor(s%3600/60)+'m';
-return Math.floor(s/86400)+'d '+Math.floor(s%86400/3600)+'h'}
+function fmtUp(s){if(s<3600)return Math.floor(s/60)+' m';
+if(s<86400)return Math.floor(s/3600)+' h '+Math.floor(s%3600/60)+' m';
+return Math.floor(s/86400)+' d '+Math.floor(s%86400/3600)+' h'}
 const kb=v=>Math.round(v/1024)+' KB';
+const mb=v=>Math.round(v/104857.6)/10+' MB';
+const r1=v=>Math.round(v*10)/10;
+
+/* ---------- status poll + HID inspector ---------- */
+let hidPaused=false,hidRows=[],lastVals={};
+$('hidPause').onclick=()=>{hidPaused=!hidPaused;$('hidPause').textContent=hidPaused?'Resume':'Pause'};
+
+const UPS_LABELS={input_voltage:['Input',' V',1],output_voltage:['Output',' V',1],
+input_frequency:['Input freq',' Hz',1],output_frequency:['Output freq',' Hz',1],
+load_percent:['Load','%',0],output_watts:['Output power',' W',0],
+nominal_power_watts:['Rated',' VA',0],battery_percent:['Battery','%',0],
+runtime_seconds:['Runtime','',0],battery_voltage:['Battery volts',' V',1],
+temperature_c:['Temp',' °C',0],energy_wh:['Energy',' Wh',0]};
+const PRIMARY=['load_percent','battery_percent','runtime_seconds','output_watts','input_voltage','output_voltage'];
 
 async function refresh(){
-  try{
-    const s=await api('status');
-    $('devName').textContent=s.device_name;
-    $('fwVer').textContent='v'+s.fw_version;
-    $('wifiDot').classList.toggle('on',s.wifi.connected);
-    $('stIp').textContent=s.wifi.connected?s.wifi.ip:(s.wifi.ap_active?'setup mode':'connecting…');
-    $('stRssi').textContent=s.wifi.connected?s.wifi.rssi+' dBm':'–';
-    $('stTx').textContent=s.wifi.tx_dbm+' dBm'+(s.wifi.tx_auto?' (auto)':'');
-    $('brownoutWarn').style.display=s.wifi.brownout_boot?'block':'none';
-    const sv=s.server;
-    $('stSrv').textContent=!sv.configured?'not paired':
-      (sv.checkins_ok&&!sv.checkins_failed?'ok':
-       sv.checkins_ok?`ok (${sv.checkins_failed} fails)`:
-       sv.checkins_failed?`failing (http ${sv.last_http_status})`:'waiting…');
-    $('stSrv').style.color=sv.configured&&sv.checkins_failed>sv.checkins_ok?'var(--bad)':'';
-    $('stMqtt').textContent=sv.mqtt_connected?'connected':'not connected';
-    $('stUptime').textContent=fmtUptime(s.uptime_s);
-    $('stHeap').textContent=kb(s.heap_free);
-    $('sysVer').textContent='v'+s.fw_version;
-    $('sysMinHeap').textContent=kb(s.heap_min);
-    $('sysPsram').textContent=kb(s.psram_free);
-    if(s.ups){
-      $('upsBox').textContent=`${s.ups.manufacturer} ${s.ups.product} (${s.ups.usb_id})`;
-      const units={input_voltage:'V',output_voltage:'V',input_frequency:'Hz',
-        output_frequency:'Hz',load_percent:'%',output_watts:'W',
-        nominal_power_watts:'W',battery_percent:'%',runtime_seconds:'s',
-        battery_voltage:'V',temperature_c:'°C',energy_wh:'Wh'};
-      $('upsVals').innerHTML=Object.entries(s.ups.values||{}).map(([k,v])=>
-        `<div class="stat"><div class="v">${Math.round(v*10)/10}${units[k]||''}</div>
-         <div class="k">${k.replaceAll('_',' ')}</div></div>`).join('');
-      $('upsCtl').classList.remove('hidden');
-      window._beeper=s.ups.beeper;
-      $('beeperBtn').textContent='Beeper: '+(s.ups.beeper===1?'on':s.ups.beeper===0?'off':'–');
-    }else{
-      $('upsBox').textContent='No UPS detected.';
-      $('upsVals').innerHTML='';
-      $('upsCtl').classList.add('hidden');
+  let s;
+  try{s=await api('status')}catch(e){return}
+  $('devName').textContent=s.device_name||'UPS Monitor';
+  $('fwVer').textContent='v'+s.fw_version;
+  $('hdrDot').classList.toggle('on',s.wifi.connected);
+  $('hdrSub').textContent=(s.wifi.connected?s.wifi.ip:(s.wifi.ap_active?'setup mode':'connecting…'));
+  const onbatt=s.ups&&s.ups.values&&s.ups.values.ac_present===0;
+
+  /* UPS card */
+  if(s.ups){
+    $('upsModel').textContent=(s.ups.manufacturer?s.ups.manufacturer+' ':'')+s.ups.product;
+    $('upsTag').innerHTML=onbatt?'<span class="tag tag-warn">ON BATTERY</span>':'<span class="tag tag-ok">ON LINE</span>';
+    const v=s.ups.values||{};
+    $('upsGrid').innerHTML=PRIMARY.map(k=>{
+      if(v[k]===undefined)return '';
+      const[lbl,unit,dp]=UPS_LABELS[k];
+      let val=dp?r1(v[k]):Math.round(v[k]);
+      if(k==='runtime_seconds')val=Math.round(v[k]/60)+' min';else val+=unit;
+      const warn=onbatt&&(k==='battery_percent'||k==='runtime_seconds');
+      return `<div class="stat"><div class="v"${warn?' style="color:var(--warnt)"':''}>${val}</div><div class="k">${lbl}</div></div>`;
+    }).join('')+
+    Object.keys(v).filter(k=>!PRIMARY.includes(k)&&UPS_LABELS[k]).map(k=>{
+      const[lbl,unit,dp]=UPS_LABELS[k];
+      return `<div class="stat"><div class="vs">${(dp?r1(v[k]):Math.round(v[k]))+unit}</div><div class="k">${lbl}</div></div>`;
+    }).join('');
+    window._beeper=s.ups.beeper;
+    $('beeperBtn').textContent='Beeper: '+(s.ups.beeper===1?'on':s.ups.beeper===0?'off':'–');
+    $('upsCtl').style.display='flex';
+    /* HID inspector: log changed values */
+    if(!hidPaused){
+      const now=new Date();
+      const ts=now.toTimeString().slice(0,8)+'.'+String(now.getMilliseconds()).padStart(3,'0');
+      for(const[k,val]of Object.entries(v)){
+        const prev=lastVals[k];
+        if(prev!==undefined&&prev!==val){
+          hidRows.unshift({ts,k,val,prev});
+          if(hidRows.length>40)hidRows.length=40;
+        }
+        lastVals[k]=val;
+      }
+      if(hidRows.length)$('hidRows').innerHTML=hidRows.map(r=>
+        `<div class="mrow"><span class="mt">${r.ts}</span><span style="flex:1">${esc(r.k)}</span>`+
+        `<span style="color:var(--text)">${r1(r.val)}</span><span style="color:var(--faint)">was ${r1(r.prev)}</span></div>`).join('');
     }
-  }catch(e){/* device rebooting or unreachable */}
+  }else{
+    $('upsModel').textContent='No UPS detected';
+    $('upsTag').innerHTML='<span class="tag tag-n">USB</span>';
+    $('upsGrid').innerHTML='<span class="hint">Connect the UPS’s USB cable to the board.</span>';
+    $('upsCtl').style.display='none';
+  }
+
+  /* device card */
+  $('stRssi').textContent=s.wifi.connected?s.wifi.rssi+' dBm':'–';
+  $('stTx').innerHTML=s.wifi.tx_dbm+' dBm'+(s.wifi.tx_auto?
+    ' <span style="font-size:10px;font-weight:400;color:'+(s.wifi.tx_dbm<20?'var(--warnt)':'var(--dim)')+'">auto</span>':'');
+  $('stUptime').textContent=fmtUp(s.uptime_s);
+  const sv=s.server;
+  $('stSrv').textContent=!sv.configured?'not paired':
+    (sv.checkins_ok&&!sv.checkins_failed?'ok':
+     sv.checkins_ok?`ok (${sv.checkins_failed} fails)`:
+     sv.checkins_failed?`failing (http ${sv.last_http_status})`:'waiting…');
+  $('stSrv').style.color=sv.configured&&sv.checkins_failed>sv.checkins_ok?'var(--badt)':'';
+  $('stMqtt').textContent=sv.mqtt_connected?'connected':'not connected';
+  $('brownoutWarn').classList.toggle('hidden',!s.wifi.brownout_boot);
+
+  /* wifi tab */
+  $('wifiConnTitle').textContent=s.wifi.connected?'Connected to '+(window._ssid||'WiFi'):
+    (s.wifi.ap_active?'Setup mode (AP active)':'Connecting…');
+  $('wifiConnSub').textContent=s.wifi.connected?s.wifi.ip+' · 2.4 GHz':'';
+  if(s.wifi.connected){
+    const r=s.wifi.rssi;
+    const bars=r>-55?4:r>-65?3:r>-75?2:1;
+    $('sigBars').innerHTML=[6,9,12,16].map((h,i)=>
+      `<span style="width:4px;height:${h}px;border-radius:1px;background:${i<bars?'#968ae0':'#3f424d'}"></span>`).join('');
+    $('sigLabel').textContent=(r>-55?'Great':r>-65?'Good':r>-75?'Fair':'Weak')+' · '+r+' dBm';
+  }else{$('sigBars').innerHTML='';$('sigLabel').textContent=''}
+  const reduced=s.wifi.tx_auto&&s.wifi.tx_dbm<20;
+  $('txWarn').classList.toggle('hidden',!reduced);
+  if(reduced)$('txWarn').textContent='Currently auto-reduced to '+s.wifi.tx_dbm+
+    ' dBm after a brownout. Recovering automatically — +2 dBm per stable day.';
+
+  /* system tab */
+  $('sysFwLine').textContent=s.fw_version+' — follows fleet rollout';
+  $('sysUptime').textContent=fmtUp(s.uptime_s);
+  $('sysReset').textContent=s.wifi.brownout_boot?'brownout':'normal';
+  $('sysReset').style.color=s.wifi.brownout_boot?'var(--warnt)':'';
+  $('sysMinHeap').textContent=kb(s.heap_min);
+  $('sysPsram').textContent=mb(s.psram_free);
+
+  /* mqtt guided result */
+  paintMqttResult(sv.mqtt_connected);
 }
 setInterval(refresh,2000);refresh();
 
+/* ---------- wifi ---------- */
 $('scanBtn').onclick=async()=>{
   $('scanBtn').disabled=true;$('scanBtn').textContent='Scanning…';
   try{
@@ -249,15 +461,18 @@ $('scanBtn').onclick=async()=>{
     const box=$('nets');box.innerHTML='';
     nets.sort((a,b)=>b.rssi-a.rssi).forEach(n=>{
       if(!n.ssid)return;
+      const cur=n.ssid===window._ssid;
       const b=document.createElement('button');
-      b.innerHTML='<span>'+(n.open?'🔓 ':'🔒 ')+n.ssid+'</span><span>'+n.rssi+' dBm</span>';
-      b.onclick=()=>{$('ssid').value=n.ssid;$('wifiPass').focus()};
+      b.className='net'+(cur?' cur':'');
+      b.innerHTML=`<span style="font-weight:500">${esc(n.ssid)}</span>`+
+        (cur?'<span class="hf">current · saved</span>':'')+
+        `<span style="margin-left:auto;font-size:11px;color:var(--t2)">${n.rssi} dBm ${n.open?'open':'🔒'}</span>`;
+      if(!cur)b.onclick=()=>{$('ssid').value=n.ssid;$('wifiPass').focus()};
       box.appendChild(b);
     });
   }catch(e){toast('Scan failed')}
-  $('scanBtn').disabled=false;$('scanBtn').textContent='Scan networks';
+  $('scanBtn').disabled=false;$('scanBtn').textContent='Scan again';
 };
-
 $('wifiSave').onclick=async()=>{
   if(!$('ssid').value)return toast('Enter an SSID');
   try{
@@ -266,62 +481,138 @@ $('wifiSave').onclick=async()=>{
     toast('Connecting to '+$('ssid').value+' — this page may briefly drop');
   }catch(e){toast('Save failed')}
 };
+$('txSeg').querySelectorAll('button').forEach(b=>b.onclick=async()=>{
+  try{
+    await api('config',{method:'POST',body:JSON.stringify({wifi_tx_dbm:+b.dataset.v})});
+    $('txSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('active',x===b));
+    toast(+b.dataset.v===0?'Auto TX power enabled':'TX power set to '+b.dataset.v+' dBm');
+  }catch(e){toast('Save failed')}
+});
+
+/* ---------- settings ---------- */
+let upMode=0;
+$('upSeg').querySelectorAll('button').forEach(b=>b.onclick=()=>{
+  upMode=+b.dataset.v;
+  $('upSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('active',+x.dataset.v===upMode));
+});
+$('mqttAdvToggle').onclick=e=>{e.preventDefault();$('mqttAdv').classList.toggle('hidden')};
+$('srvAdvToggle').onclick=e=>{e.preventDefault();$('srvAdv').classList.toggle('hidden')};
 
 async function loadCfg(){
   try{
     const c=await api('config');
+    window._ssid=c.wifi_ssid;
     $('cfgName').value=c.device_name;$('cfgHost').value=c.hostname;
     $('cfgMqtt').value=c.mqtt_uri;$('cfgMqttUser').value=c.mqtt_user;
     $('cfgHaPrefix').value=c.ha_prefix;$('cfgMqttMin').value=c.mqtt_min_interval_ms;
-    $('cfgServer').value=c.server_url;$('cfgUpload').value=c.upload_mode;
+    $('cfgServer').value=c.server_url;upMode=c.upload_mode||0;
+    $('upSeg').querySelectorAll('button').forEach(x=>x.classList.toggle('active',+x.dataset.v===upMode));
     $('cfgBatch').value=c.batch_interval_s;$('cfgPoll').value=c.hid_poll_ms;
     $('cfgNut').checked=c.nut_enabled;$('cfgSpill').checked=c.spill_to_flash;
-    $('ssid').value=c.wifi_ssid;$('cfgTx').value=c.wifi_tx_dbm;
+    $('ssid').value=c.wifi_ssid;
+    $('txSeg').querySelectorAll('button').forEach(x=>
+      x.classList.toggle('active',+x.dataset.v===(c.wifi_tx_dbm||0)));
+    $('srvPaired').innerHTML=c.server_url?
+      '<i style="background:var(--ok)"></i><span style="color:var(--ok)">paired · checking in</span>':
+      '<i style="background:var(--faint)"></i><span style="color:var(--t2)">not paired</span>';
+    $('srvBlurb').innerHTML=c.server_url?
+      'Paired with <b style="color:var(--chipt);font-weight:500">'+esc(c.server_url)+
+      '</b> during flashing — nothing to do here. Re-pair only if you move to a new server.':
+      'Not paired with a fleet server yet. Open "Re-pair" below to set the server URL and join token.';
+    $('resetConfirm').placeholder='type '+(c.device_name||'device name')+' to confirm';
+    window._devname=c.device_name;
   }catch(e){}
 }
 loadCfg();
 
-$('cfgSave').onclick=async()=>{
-  const body={device_name:$('cfgName').value,hostname:$('cfgHost').value,
+function cfgBody(){
+  const b={device_name:$('cfgName').value,hostname:$('cfgHost').value,
     mqtt_uri:$('cfgMqtt').value,mqtt_user:$('cfgMqttUser').value,
     ha_prefix:$('cfgHaPrefix').value,mqtt_min_interval_ms:+$('cfgMqttMin').value,
-    server_url:$('cfgServer').value,upload_mode:+$('cfgUpload').value,
+    server_url:$('cfgServer').value,upload_mode:upMode,
     batch_interval_s:+$('cfgBatch').value,hid_poll_ms:+$('cfgPoll').value,
     nut_enabled:$('cfgNut').checked,spill_to_flash:$('cfgSpill').checked};
-  // Secret fields: only send when the user typed something (empty = keep current).
-  if($('cfgMqttPass').value)body.mqtt_pass=$('cfgMqttPass').value;
-  if($('cfgToken').value)body.server_token=$('cfgToken').value;
-  if($('cfgUiPass').value)body.ui_pass=$('cfgUiPass').value;
+  if($('cfgMqttPass').value)b.mqtt_pass=$('cfgMqttPass').value;
+  if($('cfgToken').value)b.server_token=$('cfgToken').value;
+  if($('cfgUiPass').value)b.ui_pass=$('cfgUiPass').value;
+  return b;
+}
+$('cfgSave').onclick=async()=>{
   try{
-    await api('config',{method:'POST',body:JSON.stringify(body)});
+    await api('config',{method:'POST',body:JSON.stringify(cfgBody())});
     toast('Settings saved');
     $('cfgMqttPass').value='';$('cfgToken').value='';$('cfgUiPass').value='';
   }catch(e){toast('Save failed')}
 };
 
+/* MQTT test & save: save config, then watch mqtt_connected for the verdict */
+let mqttTesting=0;
+$('mqttTest').onclick=async()=>{
+  try{
+    await api('config',{method:'POST',body:JSON.stringify(cfgBody())});
+    $('cfgMqttPass').value='';
+    mqttTesting=Date.now();
+    paintMqttResult(false);
+  }catch(e){toast('Save failed')}
+};
+function paintMqttResult(connected){
+  const el=$('mqttResult');
+  if(connected){
+    mqttTesting=0;
+    el.innerHTML='<i style="background:var(--ok)"></i><span style="color:var(--ok)">Connected — Home Assistant discovery published</span>';
+  }else if(mqttTesting){
+    if(Date.now()-mqttTesting>15000){
+      el.innerHTML='<i style="background:var(--warn)"></i><span style="color:var(--warnt)">Not connected — check the address, username and password; the broker may be unreachable or the port blocked.</span>';
+    }else{
+      el.innerHTML='<i style="background:var(--acc)"></i><span style="color:var(--accl)">Saved — connecting…</span>';
+    }
+  }else if(!el.innerHTML){
+    el.innerHTML='<i style="background:var(--faint)"></i><span style="color:var(--t2)">not connected</span>';
+  }else if(el.textContent.includes('not connected')===false&&!el.textContent.includes('Connected')){
+    /* keep last verdict */
+  }
+}
+
+/* ---------- logs ---------- */
+let logText='',logFilter='all',logFollowing=true,logTimer=null;
+document.querySelectorAll('[data-lf]').forEach(b=>b.onclick=()=>{
+  logFilter=b.dataset.lf;
+  document.querySelectorAll('[data-lf]').forEach(x=>x.classList.toggle('active',x===b));
+  paintLog();
+});
+$('logFollow').classList.add('active');
+$('logFollow').onclick=()=>{
+  logFollowing=!logFollowing;
+  $('logFollow').classList.toggle('active',logFollowing);
+  if(logFollowing)loadLog();
+};
 async function loadLog(){
   try{
-    const t=await fetch('/api/v1/logs').then(r=>r.text());
-    const box=$('logBox');box.textContent=t||'(log empty)';
-    box.scrollTop=box.scrollHeight;
-    return t;
-  }catch(e){toast('Log fetch failed');return ''}
+    logText=await fetch('/api/v1/logs').then(r=>r.text());
+    paintLog();
+  }catch(e){}
+  clearTimeout(logTimer);
+  if(logFollowing&&!$('tab-logs').classList.contains('hidden'))
+    logTimer=setTimeout(loadLog,2500);
 }
-$('logRefresh').onclick=loadLog;
+function paintLog(){
+  let lines=(logText||'').split('\n');
+  if(logFilter==='warn')lines=lines.filter(l=>/^[WE] |\) [WE] |[WE] \(/.test(l)||/warn|error/i.test(l.slice(0,40)));
+  if(logFilter==='ups')lines=lines.filter(l=>/ups|hid|nut/i.test(l));
+  const box=$('logBox');
+  box.innerHTML=lines.slice(-500).map(l=>{
+    const warn=/[WE] \(|^[WE] /.test(l);
+    return `<div${warn?' style="background:rgba(245,184,61,.06);border-radius:4px;padding:0 6px;margin:0 -6px;color:var(--warnt)"':''}>${esc(l)}</div>`;
+  }).join('')||'<span class="hf">(log empty)</span>';
+  if(logFollowing)box.scrollTop=box.scrollHeight;
+}
 $('logDownload').onclick=async()=>{
-  const t=await loadLog();
   const a=document.createElement('a');
-  a.href=URL.createObjectURL(new Blob([t],{type:'text/plain'}));
+  a.href=URL.createObjectURL(new Blob([logText],{type:'text/plain'}));
   a.download='ups-monitor-log.txt';a.click();
 };
 
-$('txSave').onclick=async()=>{
-  try{
-    await api('config',{method:'POST',body:JSON.stringify({wifi_tx_dbm:+$('cfgTx').value})});
-    toast('TX power applied');
-  }catch(e){toast('Save failed')}
-};
-
+/* ---------- ups controls ---------- */
 $('testBtn').onclick=async()=>{
   if(!confirm('Run a quick battery self-test?'))return;
   try{await api('ups/test',{method:'POST',body:'{}'});toast('Self-test started')}
@@ -335,9 +626,12 @@ $('beeperBtn').onclick=async()=>{
   }catch(e){toast('Beeper change failed')}
 };
 
+/* ---------- system ---------- */
 $('rebootBtn').onclick=async()=>{try{await api('reboot',{method:'POST'});toast('Rebooting…')}catch(e){}};
+$('resetConfirm').oninput=()=>{
+  $('resetBtn').disabled=!window._devname||$('resetConfirm').value!==window._devname;
+};
 $('resetBtn').onclick=async()=>{
-  if(!confirm('Erase all settings and reboot?'))return;
   try{await api('factory_reset',{method:'POST'});toast('Resetting…')}catch(e){}
 };
 </script>

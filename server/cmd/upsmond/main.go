@@ -28,6 +28,9 @@ import (
 	"upsmond/web"
 )
 
+// version is injected at build time: -ldflags "-X main.version=X.Y.Z"
+var version = "dev"
+
 func env(key, def string) string {
 	if v := os.Getenv(key); v != "" {
 		return v
@@ -63,11 +66,18 @@ func main() {
 
 	srv := api.New(st, vmc, live, dataDir, os.Getenv("UPSMOND_ADMIN_PASS"), web.FS())
 	srv.LogDump = logRing.Dump
+	srv.Version = version
 
 	// Alerting: every timeline event fans out to configured channels.
 	notifier := alerts.New(dataDir)
 	srv.Alerts = notifier
-	st.EventHook = func(e store.Event) { notifier.Notify(e.Device, e.Kind, e.Detail) }
+	st.EventHook = func(e store.Event) {
+		notifier.Notify(e.Device, e.Kind, e.Detail)
+		srv.Stream.Publish(map[string]any{
+			"type": "event", "device": e.Device, "kind": e.Kind,
+			"detail": e.Detail, "ts": e.TS,
+		})
+	}
 
 	// Offline watcher: MQTT-independent up/down detection from check-in liveness.
 	go func() {

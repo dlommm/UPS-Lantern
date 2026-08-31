@@ -15,6 +15,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"upsmond/internal/alerts"
@@ -36,13 +37,23 @@ type Server struct {
 	Mux       *http.ServeMux
 	LogDump   func() []byte // recent server log (may be nil)
 	Alerts    *alerts.Notifier
+	Stream    *Broker   // live change stream fan-out
+	Version   string    // server version (ldflags-injected)
+	StartedAt time.Time // for the sidebar uptime line
+
+	// Last ingested value per device/field — the dashboard's "live" numbers
+	// when no MQTT watcher is configured (ingest is realtime anyway).
+	lastMu   sync.Mutex
+	lastVals map[string]map[string]float64
 }
 
 func New(s *store.Store, vmc *vm.Client, live LiveProvider, dataDir, adminPass string,
 	webFS fs.FS) *Server {
 	srv := &Server{
 		Store: s, VM: vmc, Live: live, DataDir: dataDir, AdminPass: adminPass,
-		Mux: http.NewServeMux(),
+		Mux: http.NewServeMux(), Stream: NewBroker(),
+		Version: "dev", StartedAt: time.Now(),
+		lastVals: map[string]map[string]float64{},
 	}
 
 	// Device-facing endpoints (Bearer join-token auth).
@@ -74,6 +85,8 @@ func New(s *store.Store, vmc *vm.Client, live LiveProvider, dataDir, adminPass s
 	srv.Mux.HandleFunc("GET /api/v1/admin/firmware", srv.adminAuth(srv.handleFirmwareList))
 	srv.Mux.HandleFunc("POST /api/v1/admin/firmware", srv.adminAuth(srv.handleFirmwareUpload))
 	srv.Mux.HandleFunc("POST /api/v1/admin/rollout", srv.adminAuth(srv.handleRollout))
+	srv.Mux.HandleFunc("GET /api/v1/admin/stream", srv.adminAuth(srv.handleStream))
+	srv.Mux.HandleFunc("GET /api/v1/admin/status", srv.adminAuth(srv.handleServerStatus))
 
 	// Flasher manifest for ESP Web Tools.
 	srv.Mux.HandleFunc("GET /flash/manifest.json", srv.handleFlashManifest)
@@ -140,6 +153,24 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.Store.Touch(device)
+	s.lastMu.Lock()
+	lv := s.lastVals[device]
+	if lv == nil {
+		lv = map[string]float64{}
+		s.lastVals[device] = lv
+	}
+	for _, rec := range recs {
+		lv[rec.Field] = rec.Value
+	}
+	s.lastMu.Unlock()
+	if s.Stream != nil {
+		for _, rec := range recs {
+			s.Stream.Publish(map[string]any{
+				"type": "metric", "device": device, "field": rec.Field,
+				"value": rec.Value, "ts_us": rec.TS.UnixMicro(),
+			})
+		}
+	}
 	writeJSON(w, map[string]int{"acked": frameCount(body)})
 }
 
@@ -219,6 +250,18 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 		lr := row{Device: d, Online: time.Since(d.LastSeen) < 3*time.Minute}
 		if s.Live != nil {
 			lr.Live = s.Live.Live(d.ID)
+		}
+		if len(lr.Live) == 0 {
+			// No MQTT watcher: fall back to last ingested values.
+			s.lastMu.Lock()
+			if lv := s.lastVals[d.ID]; len(lv) > 0 {
+				cp := make(map[string]float64, len(lv))
+				for k, v := range lv {
+					cp[k] = v
+				}
+				lr.Live = cp
+			}
+			s.lastMu.Unlock()
 		}
 		out = append(out, lr)
 	}
@@ -348,6 +391,15 @@ func (s *Server) handleExport(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Type", "application/x-jsonlines")
 	w.Write(b)
+}
+
+func (s *Server) handleServerStatus(w http.ResponseWriter, r *http.Request) {
+	writeJSON(w, map[string]any{
+		"version":    s.Version,
+		"uptime_s":   int64(time.Since(s.StartedAt).Seconds()),
+		"vm_ok":      s.VM.Healthy(),
+		"mqtt_watch": s.Live != nil,
+	})
 }
 
 func (s *Server) handleJoinToken(w http.ResponseWriter, r *http.Request) {

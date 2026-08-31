@@ -74,6 +74,17 @@ func (c *Client) Write(device string, recs []ingest.Record) error {
 	return nil
 }
 
+// Healthy reports whether VictoriaMetrics answers its /health endpoint.
+func (c *Client) Healthy() bool {
+	resp, err := c.http.Get(c.base + "/health")
+	if err != nil {
+		return false
+	}
+	defer resp.Body.Close()
+	io.Copy(io.Discard, resp.Body)
+	return resp.StatusCode/100 == 2
+}
+
 // QueryRange proxies a PromQL range query and returns the raw JSON response.
 func (c *Client) QueryRange(query string, start, end time.Time, stepSeconds float64) ([]byte, error) {
 	v := url.Values{}

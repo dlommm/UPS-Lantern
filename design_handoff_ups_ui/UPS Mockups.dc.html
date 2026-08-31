@@ -1,0 +1,953 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet><meta name="design_doc_mode" content="canvas">
+<link rel="stylesheet" href="_ds/nocturne-1c8502f9-6c99-4891-a572-6bc644a1e25f/styles.css">
+<script src="_ds/nocturne-1c8502f9-6c99-4891-a572-6bc644a1e25f/_ds_bundle.js"></script>
+<style>body{margin:0;background:#101120;font-family:"Inter",system-ui,sans-serif}a{color:#9184d9}a:hover{color:#b5abfc}.dv-turn{padding:40px 44px 32px;border-bottom:1px solid rgba(255,255,255,.07);scroll-margin-top:16px}.dv-thd{display:flex;align-items:baseline;gap:10px;margin:0 0 20px}.dv-tid{font:600 10px ui-monospace,Menlo,monospace;padding:3px 7px;background:#e9e9ed;color:#161826;border-radius:4px;text-decoration:none}.dv-tname{font:600 13px/1.2 Inter,system-ui,sans-serif;color:#e9e9ed}.dv-opts{display:flex;flex-wrap:wrap;gap:32px;align-items:flex-start}.dv-opt{flex:none;display:flex;flex-direction:column;gap:9px;scroll-margin-top:16px}.dv-oid{font:600 10.5px ui-monospace,Menlo,monospace;padding:3px 7px;background:rgba(255,255,255,.1);color:#e9e9ed;border-radius:5px;text-decoration:none}.dv-olabel{display:flex;align-items:baseline;gap:8px;font:400 11.5px/1.3 Inter,system-ui,sans-serif;color:rgba(233,233,237,.6)}.dv-card{max-width:100%;border:1px solid rgba(255,255,255,.09);border-radius:10px;box-shadow:0 8px 30px rgba(0,0,0,.5);overflow:hidden}.dv-opt:target .dv-oid{background:#9184d9;color:#161826}.dv-next{margin:24px 0 0;font:12px/1.5 Inter,system-ui,sans-serif;color:rgba(233,233,237,.5)}</style></helmet>
+
+<section class="dv-turn" id="t5">
+<div class="dv-thd"><a class="dv-tid" href="#t5">5</a><span class="dv-tname">The remaining pages — every screen self-explains</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="5a"><div class="dv-olabel"><a class="dv-oid" href="#5a">5a</a>Profiles — plain-language templates, no raw JSON required</div>
+<div class="dv-card" style="width:1280px;background:#161826;display:flex;min-height:600px">
+  <div style="width:198px;flex:none;border-right:1px solid rgba(233,233,237,.09);display:flex;flex-direction:column;padding:18px 0">
+    <div style="display:flex;align-items:center;gap:9px;padding:0 18px 18px"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M10 1 4 10h4l-1 7 7-10h-4z" fill="#9184d9"></path></svg><div><div style="font-size:14px;font-weight:600;letter-spacing:-.01em">upsmond</div><div style="font-size:10px;color:#75798c">fleet v0.4.2</div></div></div>
+    <div style="display:flex;flex-direction:column;gap:2px;padding:0 10px;font-size:13px">
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Fleet</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Live</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Analytics</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Events</div>
+      <div style="padding:7px 9px;border-radius:8px;background:rgba(145,132,217,.12);color:#d2cefd;font-weight:500">Profiles</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Firmware</div>
+      <div style="display:flex;align-items:center;padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Alerts<span style="margin-left:auto;font-size:10px;background:#423a6a;color:#f5f4ff;padding:1px 7px;border-radius:8px">2</span></div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Add device</div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:0;padding:22px 26px">
+    <div style="display:flex;align-items:baseline;gap:14px;margin-bottom:6px"><span style="font-size:19px;font-weight:500;letter-spacing:-.015em">Profiles</span><span class="btn btn-primary" style="margin-left:auto;font-size:12.5px;padding:5px 12px">+ New profile</span></div>
+    <div style="font-size:12px;color:#9397ab;line-height:1.6;max-width:720px;margin-bottom:16px">A profile is a settings template shared by a group of devices. Change it once and every assigned device applies it on its next check-in — within a minute. A device can still override any single setting on its own page; overrides always win.</div>
+    <div style="display:flex;gap:14px;align-items:center;background:#232532;border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:11.5px;color:#9397ab">
+      <span style="font-size:10px;letter-spacing:.08em;color:#75798c;flex:none">HOW SETTINGS RESOLVE</span>
+      <span style="padding:3px 10px;border-radius:6px;background:#292b31;color:#b2b6ca">Profile defaults</span><span style="color:#595d6c">→</span>
+      <span style="padding:3px 10px;border-radius:6px;background:#292b31;color:#b2b6ca">Per-device overrides</span><span style="color:#595d6c">→</span>
+      <span style="padding:3px 10px;border-radius:6px;border:1px solid #9184d9;color:#d2cefd">What the device runs</span>
+      <span style="margin-left:auto;color:#595d6c">shown as "effective config" on each device page</span>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px;margin-bottom:14px">
+      <div style="background:#232532;border-radius:8px;padding:14px 16px;box-shadow:0 0 0 1px rgba(145,132,217,.35)">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:2px"><span style="font-size:13.5px;font-weight:600">default</span><span style="font-size:10px;letter-spacing:.06em;padding:2px 8px;border-radius:6px;background:#423a6a;color:#e7e5fe">6 DEVICES</span><span class="btn btn-ghost" style="margin-left:auto;font-size:11.5px">Editing ↓</span></div>
+        <div style="font-size:11px;color:#75798c;margin-bottom:10px">Every new device starts here · rev 14 · pushed 2 h ago</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;font-size:10.5px">
+          <span style="padding:2px 8px;border-radius:5px;background:#292b31;color:#b2b6ca">MQTT → 10.0.0.5</span>
+          <span style="padding:2px 8px;border-radius:5px;background:#292b31;color:#b2b6ca">upload: realtime</span>
+          <span style="padding:2px 8px;border-radius:5px;background:#292b31;color:#b2b6ca">NUT: on</span>
+          <span style="padding:2px 8px;border-radius:5px;background:#292b31;color:#b2b6ca">poll: 250 ms</span>
+        </div>
+      </div>
+      <div style="background:#232532;border-radius:8px;padding:14px 16px">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:2px"><span style="font-size:13.5px;font-weight:600">weak-wifi</span><span style="font-size:10px;letter-spacing:.06em;padding:2px 8px;border-radius:6px;background:#292b31;color:#b2b6ca">1 DEVICE</span><span class="btn btn-ghost" style="margin-left:auto;font-size:11.5px">Edit</span></div>
+        <div style="font-size:11px;color:#75798c;margin-bottom:10px">For boards far from the router · rev 3 · pushed 3 w ago</div>
+        <div style="display:flex;flex-wrap:wrap;gap:5px;font-size:10.5px">
+          <span style="padding:2px 8px;border-radius:5px;background:#292b31;color:#b2b6ca">upload: batched 60 s</span>
+          <span style="padding:2px 8px;border-radius:5px;background:#292b31;color:#b2b6ca">spill to flash: on</span>
+          <span style="padding:2px 8px;border-radius:5px;background:#292b31;color:#b2b6ca">TX: auto</span>
+        </div>
+      </div>
+      <div style="background:#232532;border-radius:8px;padding:14px 16px;border:1px dashed rgba(233,233,237,.15);display:grid;place-items:center;min-height:110px">
+        <div style="text-align:center;color:#75798c;font-size:12px">+ New profile<br><span style="font-size:10.5px;color:#595d6c">start from a copy of "default"</span></div>
+      </div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:12px"><span style="font-size:12.5px;font-weight:600">Editing "default"</span><span style="font-size:10.5px;color:#75798c">plain settings — no JSON needed</span><a href="#5a" style="margin-left:auto;font-size:11px;color:#9184d9;text-decoration:none">Advanced: edit as JSON</a></div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+        <div class="field"><label>MQTT broker</label><input class="input" value="mqtt://10.0.0.5:1883"></div>
+        <div class="field"><label>Upload mode</label><div class="seg" style="width:100%"><span class="seg-opt" style="flex:1;justify-content:center;color:#9184d9;box-shadow:inset 0 0 0 1px #9184d9">Realtime</span><span class="seg-opt" style="flex:1;justify-content:center">Batched</span><span class="seg-opt" style="flex:1;justify-content:center">Auto</span></div></div>
+        <div class="field"><label>HID poll interval</label><input class="input" value="250 ms"></div>
+        <div class="field"><label>NUT server</label><div class="seg" style="width:100%"><span class="seg-opt" style="flex:1;justify-content:center;color:#9184d9;box-shadow:inset 0 0 0 1px #9184d9">On</span><span class="seg-opt" style="flex:1;justify-content:center">Off</span></div></div>
+      </div>
+      <div style="display:flex;align-items:center;gap:12px;margin-top:12px">
+        <span class="btn btn-primary" style="font-size:12.5px;padding:5px 12px">Save & push to 6 devices</span>
+        <span style="font-size:11px;color:#75798c">Saving bumps the revision — assigned devices apply it within 60 s. Devices with their own override for a field keep it.</span>
+      </div>
+      <div style="display:flex;gap:6px;margin-top:12px;font-size:10.5px;color:#9397ab;align-items:center;flex-wrap:wrap">
+        <span style="color:#75798c;flex:none">Assigned:</span>
+        <span style="padding:2px 9px;border-radius:6px;background:#292b31">rack-a-apc</span><span style="padding:2px 9px;border-radius:6px;background:#292b31">rack-b-cyber <b style="color:#d2cefd;font-weight:500">·1 override</b></span><span style="padding:2px 9px;border-radius:6px;background:#292b31">core-eaton</span><span style="padding:2px 9px;border-radius:6px;background:#292b31">nas-closet</span><span style="padding:2px 9px;border-radius:6px;background:#292b31">office-eaton</span><span style="padding:2px 9px;border-radius:6px;background:#292b31">studio-cyber</span>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="5b"><div class="dv-olabel"><a class="dv-oid" href="#5b">5b</a>On-device — WiFi, guided</div>
+<div class="dv-card" style="width:840px;background:#161826">
+  <div style="display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid rgba(233,233,237,.08)">
+    <span style="width:8px;height:8px;border-radius:50%;background:oklch(0.72 0.09 165)"></span>
+    <span style="font-size:14.5px;font-weight:600">rack-b-cyber</span>
+    <span style="font-size:11px;color:#75798c">10.0.0.43 · esp32-a4c1</span>
+    <span style="margin-left:auto;font-size:11px;color:#75798c">v0.4.2</span>
+  </div>
+  <div style="display:flex;gap:2px;padding:10px 20px 0;font-size:12.5px">
+    <span style="padding:6px 12px;color:#9397ab">Status</span>
+    <span style="padding:6px 12px;border-radius:8px 8px 0 0;background:#232532;color:#d2cefd;font-weight:500">WiFi</span>
+    <span style="padding:6px 12px;color:#9397ab">Settings</span>
+    <span style="padding:6px 12px;color:#9397ab">Logs</span>
+    <span style="padding:6px 12px;color:#9397ab">System</span>
+  </div>
+  <div style="padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px">
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="display:flex;align-items:center;gap:10px">
+        <div style="flex:1"><div style="font-size:12.5px;font-weight:600">Connected to homelab-iot</div><div style="font-size:11px;color:#75798c;margin-top:2px">10.0.0.43 · channel 6 · 2.4 GHz</div></div>
+        <div style="text-align:right"><div style="display:flex;align-items:flex-end;gap:2px;justify-content:flex-end;height:16px"><span style="width:4px;height:6px;background:#968ae0;border-radius:1px"></span><span style="width:4px;height:9px;background:#968ae0;border-radius:1px"></span><span style="width:4px;height:12px;background:#968ae0;border-radius:1px"></span><span style="width:4px;height:16px;background:#3f424d;border-radius:1px"></span></div><div style="font-size:10.5px;color:#9397ab;margin-top:3px">Good · −61 dBm</div></div>
+      </div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:4px"><span style="font-size:12.5px;font-weight:600">Switch network</span><span class="btn btn-secondary" style="margin-left:auto;font-size:11.5px;padding:4px 10px">Scan again</span></div>
+      <div style="font-size:11px;color:#75798c;margin-bottom:10px">Pick a network and enter its password. This page stays reachable until the new connection actually works — you can't lock yourself out. Note: must be 2.4 GHz; ESP32 radios can't see 5/6 GHz networks.</div>
+      <div style="display:flex;flex-direction:column;gap:5px">
+        <div style="display:flex;align-items:center;gap:10px;background:#161826;border:1px solid #9184d9;border-radius:8px;padding:8px 12px;font-size:12.5px"><span style="font-weight:500">homelab-iot</span><span style="font-size:10px;color:#75798c">current · saved</span><span style="margin-left:auto;font-size:11px;color:#9397ab">−61 dBm 🔒</span></div>
+        <div style="display:flex;align-items:center;gap:10px;background:#161826;border:1px solid rgba(233,233,237,.1);border-radius:8px;padding:8px 12px;font-size:12.5px" style-hover="border-color:#9184d9;cursor:pointer"><span style="font-weight:500">home-main</span><span style="margin-left:auto;font-size:11px;color:#9397ab">−54 dBm 🔒</span></div>
+        <div style="display:flex;align-items:center;gap:10px;background:#161826;border:1px solid rgba(233,233,237,.1);border-radius:8px;padding:8px 12px;font-size:12.5px" style-hover="border-color:#9184d9;cursor:pointer"><span style="font-weight:500">neighbor-guest</span><span style="margin-left:auto;font-size:11px;color:#9397ab">−78 dBm open</span></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1fr 1fr auto;gap:10px;margin-top:10px;align-items:end">
+        <div class="field"><label>Network (SSID)</label><input class="input" value="home-main"></div>
+        <div class="field"><label>Password</label><input class="input" type="password" placeholder="••••••••"></div>
+        <span class="btn btn-primary" style="font-size:12.5px;padding:7px 16px">Connect</span>
+      </div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="font-size:12.5px;font-weight:600;margin-bottom:4px">Radio power</div>
+      <div style="font-size:11px;color:#75798c;margin-bottom:10px">Leave this on Auto. If the board's USB power is weak, full transmit power can crash it (a "brownout") — Auto backs off 4 dBm after a brownout and creeps back 2 dBm per stable day.</div>
+      <div class="seg"><span class="seg-opt" style="color:#9184d9;box-shadow:inset 0 0 0 1px #9184d9">Auto (recommended)</span><span class="seg-opt">20 dBm max</span><span class="seg-opt">14 dBm</span><span class="seg-opt">8 dBm min</span></div>
+      <div style="font-size:11px;color:oklch(0.85 0.09 80);margin-top:10px">Currently auto-reduced to 17 dBm after a brownout on Aug 18. Recovering — back to full ~Aug 31.</div>
+    </div>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="5c"><div class="dv-olabel"><a class="dv-oid" href="#5c">5c</a>On-device — MQTT / Home Assistant setup, step-by-step with a connection test</div>
+<div class="dv-card" style="width:840px;background:#161826">
+  <div style="display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid rgba(233,233,237,.08)">
+    <span style="width:8px;height:8px;border-radius:50%;background:oklch(0.72 0.09 165)"></span>
+    <span style="font-size:14.5px;font-weight:600">rack-b-cyber</span>
+    <span style="font-size:11px;color:#75798c">10.0.0.43 · esp32-a4c1</span>
+    <span style="margin-left:auto;font-size:11px;color:#75798c">v0.4.2</span>
+  </div>
+  <div style="display:flex;gap:2px;padding:10px 20px 0;font-size:12.5px">
+    <span style="padding:6px 12px;color:#9397ab">Status</span>
+    <span style="padding:6px 12px;color:#9397ab">WiFi</span>
+    <span style="padding:6px 12px;border-radius:8px 8px 0 0;background:#232532;color:#d2cefd;font-weight:500">Settings</span>
+    <span style="padding:6px 12px;color:#9397ab">Logs</span>
+    <span style="padding:6px 12px;color:#9397ab">System</span>
+  </div>
+  <div style="padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px">
+    <div style="background:#232532;border-radius:8px;padding:16px">
+      <div style="font-size:12.5px;font-weight:600;margin-bottom:2px">MQTT / Home Assistant</div>
+      <div style="font-size:11px;color:#75798c;line-height:1.6;margin-bottom:14px">Connect once and the UPS shows up in Home Assistant automatically — sensors, on-battery alerts, a self-test button and energy for the Energy dashboard. No YAML.</div>
+      <div style="display:flex;gap:12px;margin-bottom:12px">
+        <div style="flex:none;width:22px;height:22px;border-radius:50%;background:rgba(145,132,217,.15);color:#d2cefd;display:grid;place-items:center;font-size:11px;font-weight:600">1</div>
+        <div style="flex:1">
+          <div class="field"><label>Broker address</label><input class="input" value="mqtt://10.0.0.5:1883"></div>
+          <div style="font-size:10.5px;color:#595d6c;margin-top:4px">Using the Mosquitto add-on? The address is your Home Assistant IP, port 1883.</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px;margin-bottom:12px">
+        <div style="flex:none;width:22px;height:22px;border-radius:50%;background:rgba(145,132,217,.15);color:#d2cefd;display:grid;place-items:center;font-size:11px;font-weight:600">2</div>
+        <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px">
+          <div class="field"><label>Username</label><input class="input" value="ups"></div>
+          <div class="field"><label>Password</label><input class="input" type="password" placeholder="(unchanged)"></div>
+          <div style="grid-column:1/-1;font-size:10.5px;color:#595d6c">Any Home Assistant user works, or create one just for this in HA → Settings → People.</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:12px">
+        <div style="flex:none;width:22px;height:22px;border-radius:50%;background:rgba(145,132,217,.15);color:#d2cefd;display:grid;place-items:center;font-size:11px;font-weight:600">3</div>
+        <div style="flex:1">
+          <div style="display:flex;align-items:center;gap:12px">
+            <span class="btn btn-primary" style="font-size:12.5px;padding:6px 14px">Test & save</span>
+            <span style="display:flex;align-items:center;gap:7px;font-size:11.5px;color:oklch(0.72 0.09 165)"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.72 0.09 165)"></span>Connected — Home Assistant discovered 14 entities 4 s ago</span>
+          </div>
+          <div style="font-size:10.5px;color:#595d6c;margin-top:6px">If the test fails you'll see exactly why: wrong password, unreachable host, or port blocked.</div>
+        </div>
+      </div>
+      <div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(233,233,237,.07)">
+        <a href="#5c" style="font-size:11px;color:#9184d9;text-decoration:none">Advanced: discovery prefix (homeassistant) · min publish interval (1000 ms) ▾</a>
+      </div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:16px">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:2px"><span style="font-size:12.5px;font-weight:600">Fleet server</span><span style="display:flex;align-items:center;gap:6px;font-size:11px;color:oklch(0.72 0.09 165)"><span style="width:5px;height:5px;border-radius:50%;background:oklch(0.72 0.09 165)"></span>paired · checking in</span></div>
+      <div style="font-size:11px;color:#75798c;line-height:1.6;margin-bottom:10px">Paired with <b style="color:#b2b6ca;font-weight:500">http://10.0.0.2:8080</b> during flashing — nothing to do here. Re-pair only if you move to a new server.</div>
+      <a href="#5c" style="font-size:11px;color:#9184d9;text-decoration:none">Re-pair with a different server ▾</a>
+    </div>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="5d"><div class="dv-olabel"><a class="dv-oid" href="#5d">5d</a>On-device — Logs</div>
+<div class="dv-card" style="width:840px;background:#161826">
+  <div style="display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid rgba(233,233,237,.08)">
+    <span style="width:8px;height:8px;border-radius:50%;background:oklch(0.72 0.09 165)"></span>
+    <span style="font-size:14.5px;font-weight:600">rack-b-cyber</span>
+    <span style="font-size:11px;color:#75798c">10.0.0.43 · esp32-a4c1</span>
+    <span style="margin-left:auto;font-size:11px;color:#75798c">v0.4.2</span>
+  </div>
+  <div style="display:flex;gap:2px;padding:10px 20px 0;font-size:12.5px">
+    <span style="padding:6px 12px;color:#9397ab">Status</span>
+    <span style="padding:6px 12px;color:#9397ab">WiFi</span>
+    <span style="padding:6px 12px;color:#9397ab">Settings</span>
+    <span style="padding:6px 12px;border-radius:8px 8px 0 0;background:#232532;color:#d2cefd;font-weight:500">Logs</span>
+    <span style="padding:6px 12px;color:#9397ab">System</span>
+  </div>
+  <div style="padding:16px 20px 20px">
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px">
+        <span style="font-size:12.5px;font-weight:600">Device log</span>
+        <div style="display:flex;gap:4px;margin-left:10px">
+          <span style="font-size:10.5px;padding:2px 9px;border-radius:6px;color:#d2cefd;border:1px solid #9184d9">All</span>
+          <span style="font-size:10.5px;padding:2px 9px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">Warnings+</span>
+          <span style="font-size:10.5px;padding:2px 9px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">UPS only</span>
+        </div>
+        <div style="margin-left:auto;display:flex;gap:8px">
+          <span style="display:inline-flex;align-items:center;gap:6px;font-size:11px;color:#d2cefd;border:1px solid #9184d9;border-radius:6px;padding:3px 10px"><span style="width:5px;height:5px;border-radius:50%;background:oklch(0.72 0.09 165)"></span>Follow</span>
+          <span class="btn btn-secondary" style="font-size:11.5px;padding:3px 10px">Download</span>
+        </div>
+      </div>
+      <div style="background:#161826;border-radius:8px;padding:12px 14px;font-family:ui-monospace,Menlo,monospace;font-size:10.5px;line-height:1.9;color:#9397ab;max-height:330px;overflow:hidden">
+        <div><span style="color:#595d6c">04:21:02.441</span> <span style="color:#75798c">I ups_hid</span> battery_percent 76 → 75</div>
+        <div><span style="color:#595d6c">04:20:44.102</span> <span style="color:#75798c">I net_stream</span> batch acked · 214 records · rtt 12 ms</div>
+        <div><span style="color:#595d6c">04:12:41.008</span> <span style="color:#75798c">I net_mqtt</span> published state → homeassistant (on_battery=1)</div>
+        <div style="background:rgba(245,184,61,.06);border-radius:4px;padding:0 6px;margin:0 -6px"><span style="color:#595d6c">04:12:38.413</span> <span style="color:oklch(0.85 0.09 80)">W ups_core</span> AC lost — running on battery, load 38%</div>
+        <div><span style="color:#595d6c">04:12:38.410</span> <span style="color:#75798c">I ups_hid</span> input_voltage 118.9 → 0.0</div>
+        <div><span style="color:#595d6c">04:10:12.700</span> <span style="color:#75798c">I nut_server</span> client 10.0.0.2 polled ups.status (OL → OB pending)</div>
+        <div><span style="color:#595d6c">03:58:01.220</span> <span style="color:#75798c">I net_wifi</span> rssi −61 dBm · tx 17 dBm (auto)</div>
+        <div><span style="color:#595d6c">03:40:00.004</span> <span style="color:#75798c">I ota_client</span> check-in ok · fw 0.4.2 is current</div>
+      </div>
+      <div style="font-size:10.5px;color:#595d6c;margin-top:8px">Kept in RAM (last ~64 KB). Download before rebooting if you need history. The fleet server keeps device events forever.</div>
+    </div>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="5e"><div class="dv-olabel"><a class="dv-oid" href="#5e">5e</a>On-device — System</div>
+<div class="dv-card" style="width:840px;background:#161826">
+  <div style="display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid rgba(233,233,237,.08)">
+    <span style="width:8px;height:8px;border-radius:50%;background:oklch(0.72 0.09 165)"></span>
+    <span style="font-size:14.5px;font-weight:600">rack-b-cyber</span>
+    <span style="font-size:11px;color:#75798c">10.0.0.43 · esp32-a4c1</span>
+    <span style="margin-left:auto;font-size:11px;color:#75798c">v0.4.2</span>
+  </div>
+  <div style="display:flex;gap:2px;padding:10px 20px 0;font-size:12.5px">
+    <span style="padding:6px 12px;color:#9397ab">Status</span>
+    <span style="padding:6px 12px;color:#9397ab">WiFi</span>
+    <span style="padding:6px 12px;color:#9397ab">Settings</span>
+    <span style="padding:6px 12px;color:#9397ab">Logs</span>
+    <span style="padding:6px 12px;border-radius:8px 8px 0 0;background:#232532;color:#d2cefd;font-weight:500">System</span>
+  </div>
+  <div style="padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px">
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px"><span style="font-size:12.5px;font-weight:600">Firmware</span><span style="font-size:11px;color:oklch(0.72 0.09 165)">0.4.2 — up to date, follows fleet rollout</span></div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px 10px">
+        <div><div style="font-size:14px;font-weight:600">12 d 4 h</div><div style="font-size:10.5px;color:#75798c">Uptime</div></div>
+        <div><div style="font-size:14px;font-weight:600">power-on</div><div style="font-size:10.5px;color:#75798c">Last reset reason</div></div>
+        <div><div style="font-size:14px;font-weight:600">141 KB</div><div style="font-size:10.5px;color:#75798c">Min free heap</div></div>
+        <div><div style="font-size:14px;font-weight:600">7.3 MB</div><div style="font-size:10.5px;color:#75798c">Free PSRAM</div></div>
+      </div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="font-size:12.5px;font-weight:600;margin-bottom:4px">Restart</div>
+      <div style="font-size:11px;color:#75798c;margin-bottom:10px">Safe anytime — buffered UPS data survives a reboot and uploads afterwards. The UPS itself is never interrupted.</div>
+      <span class="btn btn-secondary" style="font-size:12px;padding:5px 12px">Reboot device</span>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px;box-shadow:0 0 0 1px oklch(0.42 0.1 25)">
+      <div style="font-size:12.5px;font-weight:600;margin-bottom:4px;color:oklch(0.8 0.1 25)">Factory reset</div>
+      <div style="font-size:11px;color:#75798c;margin-bottom:10px">Erases WiFi, MQTT and pairing — the board goes back to setup mode as if freshly flashed. You'd re-add it from the server's Add-device page. Type the device name to confirm.</div>
+      <div style="display:flex;gap:10px;align-items:center"><input class="input" placeholder="type rack-b-cyber to confirm" style="max-width:260px;min-height:32px;font-size:12px"><span class="btn" style="font-size:12px;padding:5px 12px;color:oklch(0.8 0.1 25);border:1px solid oklch(0.42 0.1 25);opacity:.5">Erase everything</span></div>
+    </div>
+  </div>
+</div></div>
+
+</div>
+<p class="dv-next">Try next: "make any screen a working prototype" · "tweak copy anywhere — it's all editable" · "export these as a spec for the real implementation"</p>
+</section>
+
+<section class="dv-turn" id="t4">
+<div class="dv-thd"><a class="dv-tid" href="#t4">4</a><span class="dv-tname">Add device — guided 3-step flow · Live — streaming UPS changes</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="4a"><div class="dv-olabel"><a class="dv-oid" href="#4a">4a</a>Add device — one path, three steps, nothing to configure</div>
+<div class="dv-card" style="width:1280px;background:#161826;display:flex;min-height:600px">
+  <div style="width:198px;flex:none;border-right:1px solid rgba(233,233,237,.09);display:flex;flex-direction:column;padding:18px 0">
+    <div style="display:flex;align-items:center;gap:9px;padding:0 18px 18px"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M10 1 4 10h4l-1 7 7-10h-4z" fill="#9184d9"></path></svg><div><div style="font-size:14px;font-weight:600;letter-spacing:-.01em">upsmond</div><div style="font-size:10px;color:#75798c">fleet v0.4.2</div></div></div>
+    <div style="display:flex;flex-direction:column;gap:2px;padding:0 10px;font-size:13px">
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Fleet</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Analytics</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Events</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Profiles</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Firmware</div>
+      <div style="display:flex;align-items:center;padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Alerts<span style="margin-left:auto;font-size:10px;background:#423a6a;color:#f5f4ff;padding:1px 7px;border-radius:8px">2</span></div>
+      <div style="padding:7px 9px;border-radius:8px;background:rgba(145,132,217,.12);color:#d2cefd;font-weight:500">Add device</div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:0;padding:22px 26px;max-width:820px">
+    <div style="font-size:19px;font-weight:500;letter-spacing:-.015em;margin-bottom:4px">Add a device</div>
+    <div style="font-size:12px;color:#9397ab;margin-bottom:20px">Plug in a blank ESP32-S3 — the flasher installs the firmware, joins your WiFi and pairs it with this server. About 2 minutes, no typing on the board.</div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div style="background:#232532;border-radius:8px;padding:16px;display:flex;gap:14px;align-items:flex-start">
+        <div style="flex:none;width:26px;height:26px;border-radius:50%;background:rgba(145,132,217,.15);color:#d2cefd;display:grid;place-items:center;font-size:12.5px;font-weight:600">1</div>
+        <div style="flex:1"><div style="font-size:13.5px;font-weight:600;margin-bottom:3px">Plug the board into this computer</div>
+          <div style="font-size:12px;color:#9397ab;line-height:1.55">Use the board's <b style="color:#b2b6ca;font-weight:500">UART</b> USB port and a data cable. Any ESP32-S3 with PSRAM works — e.g. DevKitC-1 N8R8.</div></div>
+        <div style="flex:none;font-size:11px;color:oklch(0.72 0.09 165);display:flex;align-items:center;gap:6px;padding-top:4px"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.72 0.09 165)"></span>board detected on COM4</div>
+      </div>
+      <div style="background:#232532;border-radius:8px;padding:16px;display:flex;gap:14px;align-items:flex-start;box-shadow:0 0 0 1px rgba(145,132,217,.35)">
+        <div style="flex:none;width:26px;height:26px;border-radius:50%;background:rgba(145,132,217,.15);color:#d2cefd;display:grid;place-items:center;font-size:12.5px;font-weight:600">2</div>
+        <div style="flex:1"><div style="font-size:13.5px;font-weight:600;margin-bottom:3px">Install</div>
+          <div style="font-size:12px;color:#9397ab;line-height:1.55;margin-bottom:10px">One click flashes firmware <b style="color:#b2b6ca;font-weight:500">0.4.2</b>, provisions WiFi from your saved networks and pairs with this server using the join token — all over the cable, automatically.</div>
+          <div style="display:flex;align-items:center;gap:12px">
+            <span class="btn btn-primary" style="font-size:13px;padding:7px 18px">Install & pair</span>
+            <div style="flex:1;max-width:280px"><div style="height:4px;border-radius:2px;background:#292b31"><div style="width:64%;height:100%;border-radius:2px;background:#968ae0"></div></div><div style="font-size:10.5px;color:#75798c;margin-top:4px">Writing firmware… 64% · next: WiFi → pair</div></div>
+          </div>
+          <div style="display:flex;gap:14px;margin-top:12px;font-size:11px;color:#75798c">
+            <span>WiFi: <b style="color:#b2b6ca;font-weight:500">homelab-iot</b> (saved, 2.4 GHz) <a href="#4a" style="color:#9184d9;text-decoration:none">change</a></span>
+            <span>Join token: <b style="color:#b2b6ca;font-weight:500">applied automatically</b></span>
+          </div></div>
+      </div>
+      <div style="background:#232532;border-radius:8px;padding:16px;display:flex;gap:14px;align-items:flex-start;opacity:.6">
+        <div style="flex:none;width:26px;height:26px;border-radius:50%;background:#292b31;color:#9397ab;display:grid;place-items:center;font-size:12.5px;font-weight:600">3</div>
+        <div style="flex:1"><div style="font-size:13.5px;font-weight:600;margin-bottom:3px">Move it to the UPS</div>
+          <div style="font-size:12px;color:#9397ab;line-height:1.55">Unplug from this computer, connect to the UPS's USB port. It appears in Fleet and Home Assistant within a minute — we'll name it after the UPS model it finds.</div></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:20px;margin-top:18px;font-size:11.5px">
+      <span style="color:#75798c">Requires Chrome or Edge (WebSerial)</span>
+      <a href="#4a" style="color:#9184d9;text-decoration:none;margin-left:auto">Saved WiFi networks (2)</a>
+      <a href="#4a" style="color:#9184d9;text-decoration:none">Pair an already-flashed device instead</a>
+    </div>
+  </div>
+  <div style="flex:none;width:220px;padding:22px 26px 22px 0">
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="font-size:11.5px;font-weight:600;margin-bottom:8px">Why it's this easy</div>
+      <div style="font-size:11px;color:#9397ab;line-height:1.65">The flasher speaks Improv over the serial cable — WiFi and the pairing token go in during the flash, so the board never needs its own setup portal.</div>
+      <div style="font-size:11px;color:#75798c;line-height:1.65;margin-top:10px">Last added: <b style="color:#b2b6ca;font-weight:500">studio-cyber</b> · 2 w ago · 1 m 48 s from plug to fleet</div>
+    </div>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="4b"><div class="dv-olabel"><a class="dv-oid" href="#4b">4b</a>Live — every UPS value change, streaming as it happens</div>
+<div class="dv-card" style="width:1280px;background:#161826;display:flex;min-height:620px">
+  <div style="width:198px;flex:none;border-right:1px solid rgba(233,233,237,.09);display:flex;flex-direction:column;padding:18px 0">
+    <div style="display:flex;align-items:center;gap:9px;padding:0 18px 18px"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M10 1 4 10h4l-1 7 7-10h-4z" fill="#9184d9"></path></svg><div><div style="font-size:14px;font-weight:600;letter-spacing:-.01em">upsmond</div><div style="font-size:10px;color:#75798c">fleet v0.4.2</div></div></div>
+    <div style="display:flex;flex-direction:column;gap:2px;padding:0 10px;font-size:13px">
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Fleet</div>
+      <div style="display:flex;align-items:center;gap:7px;padding:7px 9px;border-radius:8px;background:rgba(145,132,217,.12);color:#d2cefd;font-weight:500">Live<span style="width:5px;height:5px;border-radius:50%;background:oklch(0.72 0.09 165)"></span></div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Analytics</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Events</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Profiles</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Firmware</div>
+      <div style="display:flex;align-items:center;padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Alerts<span style="margin-left:auto;font-size:10px;background:#423a6a;color:#f5f4ff;padding:1px 7px;border-radius:8px">2</span></div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Add device</div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:0;padding:22px 26px">
+    <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
+      <span style="font-size:19px;font-weight:500;letter-spacing:-.015em">Live</span>
+      <span style="display:flex;align-items:center;gap:6px;font-size:11px;color:oklch(0.72 0.09 165)"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.72 0.09 165)"></span>streaming · 11 changes/s across 7 devices</span>
+      <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+        <input class="input" placeholder="filter: device or metric…" style="width:210px;min-height:30px;font-size:12px">
+        <span class="btn btn-secondary" style="font-size:12px;padding:5px 11px">⏸ Pause</span>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;margin-bottom:12px">
+      <div style="flex:1;background:#232532;border-radius:8px;padding:10px 13px;border-top:2px solid oklch(0.78 0.1 80)"><div style="display:flex;align-items:baseline"><span style="font-size:11.5px;font-weight:600">rack-b-cyber</span><span style="margin-left:auto;font-size:9.5px;color:oklch(0.85 0.09 80)">ON BATT</span></div><div style="font-size:16px;font-weight:600;margin-top:2px;color:oklch(0.85 0.09 80)">75% <span style="font-size:10px;font-weight:400">▼ 0.2/10s</span></div><div style="font-size:9.5px;color:#75798c">214 W · 17 min left</div></div>
+      <div style="flex:1;background:#232532;border-radius:8px;padding:10px 13px"><div style="font-size:11.5px;font-weight:600">core-eaton</div><div style="font-size:16px;font-weight:600;margin-top:2px">891 W <span style="font-size:10px;font-weight:400;color:oklch(0.72 0.09 165)">▲4</span></div><div style="font-size:9.5px;color:#75798c">load 61% · 121.4 Vin</div></div>
+      <div style="flex:1;background:#232532;border-radius:8px;padding:10px 13px"><div style="font-size:11.5px;font-weight:600">nas-closet</div><div style="font-size:16px;font-weight:600;margin-top:2px">399 W <span style="font-size:10px;font-weight:400;color:#75798c">▼3</span></div><div style="font-size:9.5px;color:#75798c">load 55% · 121.3 Vin</div></div>
+      <div style="flex:1;background:#232532;border-radius:8px;padding:10px 13px"><div style="font-size:11.5px;font-weight:600">rack-a-apc</div><div style="font-size:16px;font-weight:600;margin-top:2px">318 W <span style="font-size:10px;font-weight:400;color:#595d6c">—</span></div><div style="font-size:9.5px;color:#75798c">load 42% · 121.5 Vin</div></div>
+      <div style="flex:1;background:#232532;border-radius:8px;padding:10px 13px"><div style="font-size:11.5px;font-weight:600">lab-tripp</div><div style="font-size:16px;font-weight:600;margin-top:2px">177 W <span style="font-size:10px;font-weight:400;color:oklch(0.72 0.09 165)">▲1</span></div><div style="font-size:9.5px;color:#75798c">load 22% · 121.1 Vin</div></div>
+      <div style="flex:1;background:#232532;border-radius:8px;padding:10px 13px"><div style="font-size:11.5px;font-weight:600">office-eaton</div><div style="font-size:16px;font-weight:600;margin-top:2px">64 W <span style="font-size:10px;font-weight:400;color:#595d6c">—</span></div><div style="font-size:9.5px;color:#75798c">load 12% · 121.6 Vin</div></div>
+      <div style="flex:1;background:#232532;border-radius:8px;padding:10px 13px"><div style="font-size:11.5px;font-weight:600">studio-cyber</div><div style="font-size:16px;font-weight:600;margin-top:2px">51 W <span style="font-size:10px;font-weight:400;color:#595d6c">—</span></div><div style="font-size:9.5px;color:#75798c">load 8% · 121.2 Vin</div></div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:10px">
+        <span style="font-size:12.5px;font-weight:600">Change stream</span><span style="font-size:10.5px;color:#75798c">µs timestamps · newest first · state changes highlighted</span>
+        <div style="margin-left:auto;display:flex;gap:4px">
+          <span style="font-size:10.5px;padding:2px 9px;border-radius:6px;color:#d2cefd;border:1px solid #9184d9">All</span>
+          <span style="font-size:10.5px;padding:2px 9px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">Power</span>
+          <span style="font-size:10.5px;padding:2px 9px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">Battery</span>
+          <span style="font-size:10.5px;padding:2px 9px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">State</span>
+        </div>
+      </div>
+      <div style="font-family:ui-monospace,Menlo,monospace;font-size:11px;line-height:2.05;color:#9397ab">
+        <div style="display:flex;gap:14px"><span style="color:#595d6c;flex:none;width:136px">04:21:02.441925</span><span style="flex:none;width:110px;color:#e9e9ed">rack-b-cyber</span><span style="flex:1">battery_percent</span><span style="color:oklch(0.85 0.09 80);flex:none;width:110px">76 → 75</span><span style="color:#595d6c">−1 in 48.2 s</span></div>
+        <div style="display:flex;gap:14px"><span style="color:#595d6c;flex:none;width:136px">04:21:01.887340</span><span style="flex:none;width:110px;color:#e9e9ed">core-eaton</span><span style="flex:1">output_watts</span><span style="color:#e9e9ed;flex:none;width:110px">887 → 891</span><span style="color:#595d6c">+4</span></div>
+        <div style="display:flex;gap:14px"><span style="color:#595d6c;flex:none;width:136px">04:21:01.204561</span><span style="flex:none;width:110px;color:#e9e9ed">nas-closet</span><span style="flex:1">output_watts</span><span style="color:#e9e9ed;flex:none;width:110px">402 → 399</span><span style="color:#595d6c">−3</span></div>
+        <div style="display:flex;gap:14px"><span style="color:#595d6c;flex:none;width:136px">04:21:00.998112</span><span style="flex:none;width:110px;color:#e9e9ed">rack-b-cyber</span><span style="flex:1">runtime_min</span><span style="color:oklch(0.85 0.09 80);flex:none;width:110px">18 → 17</span><span style="color:#595d6c">est. from draw</span></div>
+        <div style="display:flex;gap:14px"><span style="color:#595d6c;flex:none;width:136px">04:21:00.412007</span><span style="flex:none;width:110px;color:#e9e9ed">lab-tripp</span><span style="flex:1">input_voltage</span><span style="color:#e9e9ed;flex:none;width:110px">121.2 → 121.1</span><span style="color:#595d6c"></span></div>
+        <div style="display:flex;gap:14px"><span style="color:#595d6c;flex:none;width:136px">04:20:59.771263</span><span style="flex:none;width:110px;color:#e9e9ed">core-eaton</span><span style="flex:1">load_percent</span><span style="color:#e9e9ed;flex:none;width:110px">60 → 61</span><span style="color:#595d6c"></span></div>
+        <div style="display:flex;gap:14px;background:linear-gradient(color-mix(in srgb,oklch(0.78 0.1 80) 7%,transparent),color-mix(in srgb,oklch(0.78 0.1 80) 7%,transparent));border-radius:5px;padding:0 6px;margin:0 -6px"><span style="color:#595d6c;flex:none;width:136px">04:12:38.412906</span><span style="flex:none;width:110px;color:#e9e9ed">rack-b-cyber</span><span style="flex:1">ac_present</span><span style="color:oklch(0.85 0.09 80);flex:none;width:110px;font-weight:600">1 → 0</span><span style="color:oklch(0.85 0.09 80)">STATE · power lost · alert fired</span></div>
+        <div style="display:flex;gap:14px"><span style="color:#595d6c;flex:none;width:136px">04:12:38.409881</span><span style="flex:none;width:110px;color:#e9e9ed">rack-b-cyber</span><span style="flex:1">input_voltage</span><span style="color:#e9e9ed;flex:none;width:110px">118.9 → 0.0</span><span style="color:#595d6c">3.0 ms before state flip</span></div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+</div>
+<p class="dv-next">Try next: "make <a class="dv-oid" href="#4b">4b</a> a working prototype with simulated streaming" · "add the saved-WiFi editor to <a class="dv-oid" href="#4a">4a</a>" · "Profiles page" · "make the fleet page a working prototype"</p>
+</section>
+
+<section class="dv-turn" id="t3">
+<div class="dv-thd"><a class="dv-tid" href="#t3">3</a><span class="dv-tname">Analytics — the whole fleet in one pane, drill down without leaving</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="3a"><div class="dv-olabel"><a class="dv-oid" href="#3a">3a</a>Analytics — overlay chart + small multiples, inline drill-down</div>
+<div class="dv-card" style="width:1280px;background:#161826;display:flex">
+  <div style="width:198px;flex:none;border-right:1px solid rgba(233,233,237,.09);display:flex;flex-direction:column;padding:18px 0">
+    <div style="display:flex;align-items:center;gap:9px;padding:0 18px 18px"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M10 1 4 10h4l-1 7 7-10h-4z" fill="#9184d9"></path></svg><div><div style="font-size:14px;font-weight:600;letter-spacing:-.01em">upsmond</div><div style="font-size:10px;color:#75798c">fleet v0.4.2</div></div></div>
+    <div style="display:flex;flex-direction:column;gap:2px;padding:0 10px;font-size:13px">
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Fleet</div>
+      <div style="padding:7px 9px;border-radius:8px;background:rgba(145,132,217,.12);color:#d2cefd;font-weight:500">Analytics</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Events</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Profiles</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Firmware</div>
+      <div style="display:flex;align-items:center;padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Alerts<span style="margin-left:auto;font-size:10px;background:#423a6a;color:#f5f4ff;padding:1px 7px;border-radius:8px">2</span></div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Add device</div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:0;padding:22px 26px">
+    <div style="display:flex;align-items:center;gap:14px;margin-bottom:14px">
+      <span style="font-size:19px;font-weight:500;letter-spacing:-.015em">Analytics</span>
+      <div style="display:flex;border:1px solid rgba(233,233,237,.12);border-radius:8px;overflow:hidden;font-size:11.5px">
+        <span style="padding:5px 12px;color:#d2cefd;box-shadow:inset 0 0 0 1px #9184d9">Output W</span>
+        <span style="padding:5px 12px;color:#9397ab;border-left:1px solid rgba(233,233,237,.1)">Battery %</span>
+        <span style="padding:5px 12px;color:#9397ab;border-left:1px solid rgba(233,233,237,.1)">Load %</span>
+        <span style="padding:5px 12px;color:#9397ab;border-left:1px solid rgba(233,233,237,.1)">Input V</span>
+        <span style="padding:5px 12px;color:#9397ab;border-left:1px solid rgba(233,233,237,.1)">Energy kWh</span>
+      </div>
+      <div style="display:flex;gap:4px">
+        <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">1h</span>
+        <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#d2cefd;border:1px solid #9184d9">6h</span>
+        <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">24h</span>
+        <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">7d</span>
+        <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">30d</span>
+      </div>
+      <span style="display:inline-flex;align-items:center;gap:7px;font-size:11px;color:#d2cefd;border:1px solid #9184d9;border-radius:6px;padding:3px 10px;cursor:pointer"><span style="width:5px;height:5px;border-radius:50%;background:oklch(0.72 0.09 165);box-shadow:0 0 5px oklch(0.72 0.09 165 / .8)"></span>Live · charts follow now</span>
+      <span style="margin-left:auto;font-size:11px;color:#75798c">group: <b style="color:#b2b6ca;font-weight:500">all</b> ▾ · 8 devices</span>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px;margin-bottom:12px">
+      <div style="display:flex;align-items:baseline;gap:16px;margin-bottom:8px">
+        <span style="font-size:12.5px;font-weight:600">Output power — all devices</span>
+        <div style="display:flex;gap:14px;font-size:10.5px;color:#9397ab;flex-wrap:wrap">
+          <span><span style="display:inline-block;width:10px;height:2px;background:#b5abfc;vertical-align:middle;margin-right:5px"></span>core-eaton 887</span>
+          <span><span style="display:inline-block;width:10px;height:2px;background:#968ae0;vertical-align:middle;margin-right:5px"></span>nas-closet 402</span>
+          <span><span style="display:inline-block;width:10px;height:2px;background:#796cbf;vertical-align:middle;margin-right:5px"></span>rack-a-apc 318</span>
+          <span><span style="display:inline-block;width:10px;height:2px;background:oklch(0.78 0.1 80);vertical-align:middle;margin-right:5px"></span>rack-b-cyber 214</span>
+          <span><span style="display:inline-block;width:10px;height:2px;background:#9397ab;vertical-align:middle;margin-right:5px"></span>lab-tripp 176</span>
+          <span><span style="display:inline-block;width:10px;height:2px;background:#75798c;vertical-align:middle;margin-right:5px"></span>office-eaton 64</span>
+          <span><span style="display:inline-block;width:10px;height:2px;background:#595d6c;vertical-align:middle;margin-right:5px"></span>studio-cyber 51</span>
+        </div>
+      </div>
+      <svg width="100%" height="190" viewBox="0 0 1180 190" preserveAspectRatio="none">
+        <g stroke="rgba(233,233,237,.06)"><line x1="0" y1="45" x2="1180" y2="45"></line><line x1="0" y1="90" x2="1180" y2="90"></line><line x1="0" y1="135" x2="1180" y2="135"></line><line x1="0" y1="180" x2="1180" y2="180"></line></g>
+        <path d="M0,52 L150,50 L300,55 L450,48 L600,53 L750,46 L900,50 L1050,44 L1180,46" fill="none" stroke="#b5abfc" stroke-width="1.6"></path>
+        <path d="M0,108 L160,107 L320,110 L480,106 L640,109 L800,105 L960,108 L1180,107" fill="none" stroke="#968ae0" stroke-width="1.4"></path>
+        <path d="M0,120 L200,118 L400,122 L600,119 L800,121 L1000,118 L1180,120" fill="none" stroke="#796cbf" stroke-width="1.4"></path>
+        <path d="M0,133 L400,132 L800,134 L980,133 L1000,126 L1060,128 L1180,127" fill="none" stroke="oklch(0.78 0.1 80)" stroke-width="1.6"></path>
+        <path d="M0,140 L300,139 L600,141 L900,139 L1180,140" fill="none" stroke="#9397ab" stroke-width="1.2"></path>
+        <path d="M0,162 L400,161 L800,163 L1180,162" fill="none" stroke="#75798c" stroke-width="1.2"></path>
+        <path d="M0,166 L400,166 L800,167 L1180,166" fill="none" stroke="#595d6c" stroke-width="1.2"></path>
+        <line x1="1000" y1="14" x2="1000" y2="182" stroke="oklch(0.78 0.1 80)" stroke-dasharray="3 3" stroke-width="1"></line>
+        <text x="1006" y="24" font-size="9.5" fill="oklch(0.85 0.09 80)" font-family="Inter">rack-b-cyber → battery 04:12</text>
+        <g font-size="9.5" fill="#595d6c" font-family="Inter"><text x="4" y="41">900 W</text><text x="4" y="86">600</text><text x="4" y="131">300</text><text x="4" y="176">0</text></g>
+      </svg>
+      <div style="display:flex;justify-content:space-between;font-size:10px;color:#595d6c;padding-top:2px"><span>22:20</span><span>23:20</span><span>00:20</span><span>01:20</span><span>02:20</span><span>03:20</span><span>04:20 now</span></div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:12px">
+      <div style="background:#232532;border-radius:8px;padding:11px 13px" style-hover="box-shadow:0 0 0 1px #595d6c;cursor:pointer"><div style="display:flex;align-items:baseline"><span style="font-size:11.5px;font-weight:600">core-eaton</span><span style="margin-left:auto;font-size:13px;font-weight:600">887 W</span></div><svg width="100%" height="26" viewBox="0 0 260 26" preserveAspectRatio="none"><polyline points="0,13 40,12 80,15 120,12 160,14 200,11 260,12" fill="none" stroke="#b5abfc" stroke-width="1.3"></polyline></svg><div style="font-size:9.5px;color:#595d6c">avg 871 · min 812 · max 934</div></div>
+      <div style="background:#232532;border-radius:8px;padding:11px 13px" style-hover="box-shadow:0 0 0 1px #595d6c;cursor:pointer"><div style="display:flex;align-items:baseline"><span style="font-size:11.5px;font-weight:600">nas-closet</span><span style="margin-left:auto;font-size:13px;font-weight:600">402 W</span></div><svg width="100%" height="26" viewBox="0 0 260 26" preserveAspectRatio="none"><polyline points="0,14 40,13 80,15 120,13 160,14 200,13 260,14" fill="none" stroke="#968ae0" stroke-width="1.3"></polyline></svg><div style="font-size:9.5px;color:#595d6c">avg 396 · min 371 · max 445</div></div>
+      <div style="background:#232532;border-radius:8px;padding:11px 13px" style-hover="box-shadow:0 0 0 1px #595d6c;cursor:pointer"><div style="display:flex;align-items:baseline"><span style="font-size:11.5px;font-weight:600">rack-a-apc</span><span style="margin-left:auto;font-size:13px;font-weight:600">318 W</span></div><svg width="100%" height="26" viewBox="0 0 260 26" preserveAspectRatio="none"><polyline points="0,13 40,13 80,14 120,12 160,13 200,13 260,13" fill="none" stroke="#796cbf" stroke-width="1.3"></polyline></svg><div style="font-size:9.5px;color:#595d6c">avg 312 · min 288 · max 340</div></div>
+      <div style="background:#232532;border-radius:8px;padding:11px 13px;box-shadow:0 0 0 1px oklch(0.78 0.1 80)"><div style="display:flex;align-items:baseline"><span style="font-size:11.5px;font-weight:600">rack-b-cyber</span><span style="margin-left:auto;font-size:13px;font-weight:600;color:oklch(0.85 0.09 80)">214 W</span></div><svg width="100%" height="26" viewBox="0 0 260 26" preserveAspectRatio="none"><polyline points="0,14 80,14 160,15 210,14 218,9 240,10 260,10" fill="none" stroke="oklch(0.78 0.1 80)" stroke-width="1.3"></polyline></svg><div style="font-size:9.5px;color:oklch(0.85 0.09 80)">selected — drill-down below</div></div>
+      <div style="background:#232532;border-radius:8px;padding:11px 13px" style-hover="box-shadow:0 0 0 1px #595d6c;cursor:pointer"><div style="display:flex;align-items:baseline"><span style="font-size:11.5px;font-weight:600">lab-tripp</span><span style="margin-left:auto;font-size:13px;font-weight:600">176 W</span></div><svg width="100%" height="26" viewBox="0 0 260 26" preserveAspectRatio="none"><polyline points="0,14 40,13 80,14 120,14 160,13 200,14 260,13" fill="none" stroke="#9397ab" stroke-width="1.3"></polyline></svg><div style="font-size:9.5px;color:#595d6c">avg 172 · min 158 · max 190</div></div>
+      <div style="background:#232532;border-radius:8px;padding:11px 13px" style-hover="box-shadow:0 0 0 1px #595d6c;cursor:pointer"><div style="display:flex;align-items:baseline"><span style="font-size:11.5px;font-weight:600">office-eaton</span><span style="margin-left:auto;font-size:13px;font-weight:600">64 W</span></div><svg width="100%" height="26" viewBox="0 0 260 26" preserveAspectRatio="none"><polyline points="0,15 60,15 120,14 180,15 260,15" fill="none" stroke="#75798c" stroke-width="1.3"></polyline></svg><div style="font-size:9.5px;color:#595d6c">avg 62 · min 55 · max 71</div></div>
+      <div style="background:#232532;border-radius:8px;padding:11px 13px" style-hover="box-shadow:0 0 0 1px #595d6c;cursor:pointer"><div style="display:flex;align-items:baseline"><span style="font-size:11.5px;font-weight:600">studio-cyber</span><span style="margin-left:auto;font-size:13px;font-weight:600">51 W</span></div><svg width="100%" height="26" viewBox="0 0 260 26" preserveAspectRatio="none"><polyline points="0,15 60,15 120,15 180,14 260,15" fill="none" stroke="#595d6c" stroke-width="1.3"></polyline></svg><div style="font-size:9.5px;color:#595d6c">avg 49 · min 44 · max 58</div></div>
+      <div style="background:#232532;border-radius:8px;padding:11px 13px;opacity:.5"><div style="display:flex;align-items:baseline"><span style="font-size:11.5px;font-weight:600">garage-apc</span><span style="margin-left:auto;font-size:13px;font-weight:600">—</span></div><div style="height:26px;display:flex;align-items:center;font-size:9.5px;color:#595d6c">no data · offline 3 d</div><div style="font-size:9.5px;color:#595d6c">last sample 3 d ago</div></div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px;box-shadow:0 0 0 1px rgba(145,132,217,.35)">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">
+        <span style="font-size:12.5px;font-weight:600">rack-b-cyber</span>
+        <span style="font-size:10px;letter-spacing:.06em;padding:2px 8px;border-radius:6px;background:oklch(0.35 0.06 80);color:oklch(0.85 0.09 80)">ON BATTERY</span>
+        <span style="font-size:10.5px;color:#75798c">drill-down · same range & metric</span>
+        <span class="btn btn-ghost" style="margin-left:auto;font-size:11.5px">Open device page →</span>
+        <span class="btn btn-ghost" style="font-size:11.5px;color:#9397ab">✕ Close</span>
+      </div>
+      <div style="display:flex;gap:16px">
+        <svg width="820" height="120" viewBox="0 0 820 120" preserveAspectRatio="none" style="flex:none">
+          <g stroke="rgba(233,233,237,.06)"><line x1="0" y1="30" x2="820" y2="30"></line><line x1="0" y1="60" x2="820" y2="60"></line><line x1="0" y1="90" x2="820" y2="90"></line></g>
+          <path d="M0,70 L280,68 L560,71 L680,69 L695,38 L730,42 L780,45 L820,44 L820,120 L0,120 Z" fill="rgba(150,138,224,.10)"></path>
+          <path d="M0,70 L280,68 L560,71 L680,69 L695,38 L730,42 L780,45 L820,44" fill="none" stroke="oklch(0.78 0.1 80)" stroke-width="1.6"></path>
+          <text x="700" y="30" font-size="9.5" fill="oklch(0.85 0.09 80)" font-family="Inter">inverter step-up on transfer</text>
+        </svg>
+        <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:8px;align-content:center;font-size:11px;color:#9397ab">
+          <span>now <b style="color:#e9e9ed;font-weight:600">214 W</b></span><span>avg <b style="color:#e9e9ed;font-weight:600">209 W</b></span>
+          <span>min <b style="color:#e9e9ed;font-weight:600">188 W</b></span><span>max <b style="color:#e9e9ed;font-weight:600">241 W</b></span>
+          <span>batt <b style="color:oklch(0.85 0.09 80);font-weight:600">76% ↓</b></span><span>runtime <b style="color:oklch(0.85 0.09 80);font-weight:600">18 min</b></span>
+          <span>samples <b style="color:#e9e9ed;font-weight:600">41,208</b></span><span>res <b style="color:#e9e9ed;font-weight:600">µs</b></span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+</div>
+<p class="dv-next">Try next: "make the drill-down switchable per metric" · "add a fleet energy report view" · "build the Add-device / flasher flow"</p>
+</section>
+
+<section class="dv-turn" id="t2">
+<div class="dv-thd"><a class="dv-tid" href="#t2">2</a><span class="dv-tname">All pages in the <a class="dv-oid" href="#1b">1b</a> console style</span></div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="2a"><div class="dv-olabel"><a class="dv-oid" href="#2a">2a</a>Device detail — charts, battery health, NUT clients, config</div>
+<div class="dv-card" style="width:1280px;background:#161826;display:flex">
+  <div style="width:198px;flex:none;border-right:1px solid rgba(233,233,237,.09);display:flex;flex-direction:column;padding:18px 0">
+    <div style="display:flex;align-items:center;gap:9px;padding:0 18px 18px"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M10 1 4 10h4l-1 7 7-10h-4z" fill="#9184d9"></path></svg><div><div style="font-size:14px;font-weight:600;letter-spacing:-.01em">upsmond</div><div style="font-size:10px;color:#75798c">fleet v0.4.2</div></div></div>
+    <div style="display:flex;flex-direction:column;gap:2px;padding:0 10px;font-size:13px">
+      <div style="display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;background:rgba(145,132,217,.12);color:#d2cefd;font-weight:500">Fleet</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Events</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Profiles</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Firmware</div>
+      <div style="display:flex;align-items:center;padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Alerts<span style="margin-left:auto;font-size:10px;background:#423a6a;color:#f5f4ff;padding:1px 7px;border-radius:8px">2</span></div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Add device</div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:0;padding:22px 26px">
+    <div style="display:flex;align-items:center;gap:12px;margin-bottom:4px">
+      <span style="font-size:12px;color:#75798c">Fleet /</span>
+      <span style="font-size:19px;font-weight:500;letter-spacing:-.015em">rack-b-cyber</span>
+      <span style="font-size:10px;letter-spacing:.06em;padding:2px 8px;border-radius:6px;background:oklch(0.35 0.06 80);color:oklch(0.85 0.09 80)">ON BATTERY · 18 MIN LEFT</span>
+      <div style="margin-left:auto;display:flex;gap:8px">
+        <span class="btn btn-secondary" style="font-size:12px;padding:5px 11px">Open device UI ↗</span>
+        <span class="btn btn-secondary" style="font-size:12px;padding:5px 11px">Run self-test</span>
+        <span class="btn btn-secondary" style="font-size:12px;padding:5px 11px">Beeper: on</span>
+        <span class="btn btn-ghost" style="font-size:12px;color:oklch(0.8 0.1 25)">Remove</span>
+      </div>
+    </div>
+    <div style="font-size:11.5px;color:#75798c;margin-bottom:16px">CyberPower CP1350PFCLCD · esp32-a4c1 · 10.0.0.43 · joined 2026-03-14</div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px;margin-bottom:12px">
+      <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:12px"><span style="font-size:12.5px;font-weight:600">UPS measurements</span><span style="font-size:10.5px;color:#75798c">live · updated 0.8 s ago</span></div>
+      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px 10px">
+        <div><div style="font-size:15px;font-weight:600;color:oklch(0.85 0.09 80)">0.0 V</div><div style="font-size:10.5px;color:#75798c">Input voltage · utility lost</div></div>
+        <div><div style="font-size:15px;font-weight:600;color:oklch(0.85 0.09 80)">—</div><div style="font-size:10.5px;color:#75798c">Input frequency</div></div>
+        <div><div style="font-size:15px;font-weight:600">118.2 V</div><div style="font-size:10.5px;color:#75798c">Output voltage</div></div>
+        <div><div style="font-size:15px;font-weight:600">60.0 Hz</div><div style="font-size:10.5px;color:#75798c">Output frequency</div></div>
+        <div><div style="font-size:15px;font-weight:600">38 %</div><div style="font-size:10.5px;color:#75798c">Load</div></div>
+        <div><div style="font-size:15px;font-weight:600">214 W</div><div style="font-size:10.5px;color:#75798c">Active power</div></div>
+        <div><div style="font-size:15px;font-weight:600">297 VA</div><div style="font-size:10.5px;color:#75798c">Apparent power</div></div>
+        <div><div style="font-size:15px;font-weight:600">0.72</div><div style="font-size:10.5px;color:#75798c">Power factor</div></div>
+        <div><div style="font-size:15px;font-weight:600;color:oklch(0.85 0.09 80)">76 % ↓</div><div style="font-size:10.5px;color:#75798c">Battery charge</div></div>
+        <div><div style="font-size:15px;font-weight:600;color:oklch(0.85 0.09 80)">18 min</div><div style="font-size:10.5px;color:#75798c">Runtime remaining</div></div>
+        <div><div style="font-size:15px;font-weight:600">23.1 V</div><div style="font-size:10.5px;color:#75798c">Battery voltage</div></div>
+        <div><div style="font-size:15px;font-weight:600;color:oklch(0.85 0.09 80)">discharging</div><div style="font-size:10.5px;color:#75798c">Battery status</div></div>
+        <div><div style="font-size:15px;font-weight:600;color:oklch(0.85 0.09 80)">no</div><div style="font-size:10.5px;color:#75798c">AC present</div></div>
+        <div><div style="font-size:15px;font-weight:600">enabled</div><div style="font-size:10.5px;color:#75798c">Beeper</div></div>
+        <div><div style="font-size:15px;font-weight:600">passed · 12 d</div><div style="font-size:10.5px;color:#75798c">Last self-test</div></div>
+        <div><div style="font-size:15px;font-weight:600">4.1 kWh</div><div style="font-size:10.5px;color:#75798c">Energy today</div></div>
+        <div><div style="font-size:15px;font-weight:600">212 kWh</div><div style="font-size:10.5px;color:#75798c">Energy since install</div></div>
+        <div><div style="font-size:15px;font-weight:600">28 °C</div><div style="font-size:10.5px;color:#75798c">Internal temp</div></div>
+      </div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px;margin-bottom:16px">
+      <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:12px"><span style="font-size:12.5px;font-weight:600">Device health</span><span style="font-size:10.5px;color:#75798c">esp32-a4c1</span></div>
+      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:12px 10px">
+        <div><div style="font-size:15px;font-weight:600">0.4.2</div><div style="font-size:10.5px;color:#75798c">Firmware · current</div></div>
+        <div><div style="font-size:15px;font-weight:600">12 d 4 h</div><div style="font-size:10.5px;color:#75798c">Uptime</div></div>
+        <div><div style="font-size:15px;font-weight:600">−61 dBm</div><div style="font-size:10.5px;color:#75798c">WiFi signal</div></div>
+        <div><div style="font-size:15px;font-weight:600;color:oklch(0.85 0.09 80)">17 dBm <span style="font-size:10px;font-weight:400">auto</span></div><div style="font-size:10.5px;color:#75798c">TX power · reduced</div></div>
+        <div><div style="font-size:15px;font-weight:600">187 KB</div><div style="font-size:10.5px;color:#75798c">Free heap</div></div>
+        <div><div style="font-size:15px;font-weight:600">141 KB</div><div style="font-size:10.5px;color:#75798c">Min free heap</div></div>
+        <div><div style="font-size:15px;font-weight:600">7.3 MB</div><div style="font-size:10.5px;color:#75798c">Free PSRAM</div></div>
+        <div><div style="font-size:15px;font-weight:600">0</div><div style="font-size:10.5px;color:#75798c">Buffered records</div></div>
+        <div><div style="font-size:15px;font-weight:600">0</div><div style="font-size:10.5px;color:#75798c">Dropped records</div></div>
+        <div><div style="font-size:15px;font-weight:600">ok</div><div style="font-size:10.5px;color:#75798c">Server check-ins</div></div>
+        <div><div style="font-size:15px;font-weight:600">connected</div><div style="font-size:10.5px;color:#75798c">MQTT / HA</div></div>
+        <div><div style="font-size:15px;font-weight:600">250 ms</div><div style="font-size:10.5px;color:#75798c">HID poll interval</div></div>
+      </div>
+    </div>
+    <div style="display:flex;gap:4px;margin-bottom:10px">
+      <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">15m</span>
+      <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#d2cefd;border:1px solid #9184d9">1h</span>
+      <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">6h</span>
+      <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">24h</span>
+      <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">7d</span>
+      <span style="margin-left:auto;font-size:10.5px;color:#595d6c;align-self:center">µs-resolution · every value change recorded</span>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
+      <div style="background:#232532;border-radius:8px;padding:12px 14px"><div style="font-size:11px;color:#9397ab;margin-bottom:6px">Output power (W)</div>
+        <svg width="100%" height="110" viewBox="0 0 480 110" preserveAspectRatio="none"><g stroke="rgba(233,233,237,.06)"><line x1="0" y1="30" x2="480" y2="30"></line><line x1="0" y1="65" x2="480" y2="65"></line><line x1="0" y1="100" x2="480" y2="100"></line></g><path d="M0,60 L60,58 L120,62 L180,59 L240,61 L300,60 L330,60 L340,44 L360,46 L420,50 L480,48" fill="none" stroke="#968ae0" stroke-width="1.6"></path></svg></div>
+      <div style="background:#232532;border-radius:8px;padding:12px 14px"><div style="font-size:11px;color:#9397ab;margin-bottom:6px">Input voltage (V)</div>
+        <svg width="100%" height="110" viewBox="0 0 480 110" preserveAspectRatio="none"><g stroke="rgba(233,233,237,.06)"><line x1="0" y1="30" x2="480" y2="30"></line><line x1="0" y1="65" x2="480" y2="65"></line><line x1="0" y1="100" x2="480" y2="100"></line></g><path d="M0,38 L100,37 L200,39 L300,37 L328,38 L332,104 L480,104" fill="none" stroke="#968ae0" stroke-width="1.6"></path><text x="340" y="96" font-size="9" fill="oklch(0.85 0.09 80)" font-family="Inter">0 V — utility lost 04:12:38.412906</text></svg></div>
+      <div style="background:#232532;border-radius:8px;padding:12px 14px"><div style="font-size:11px;color:#9397ab;margin-bottom:6px">Battery (%)</div>
+        <svg width="100%" height="110" viewBox="0 0 480 110" preserveAspectRatio="none"><g stroke="rgba(233,233,237,.06)"><line x1="0" y1="30" x2="480" y2="30"></line><line x1="0" y1="65" x2="480" y2="65"></line><line x1="0" y1="100" x2="480" y2="100"></line></g><path d="M0,20 L330,20 L360,28 L400,44 L440,58 L480,68" fill="none" stroke="oklch(0.78 0.1 80)" stroke-width="1.6"></path></svg></div>
+      <div style="background:#232532;border-radius:8px;padding:12px 14px"><div style="font-size:11px;color:#9397ab;margin-bottom:6px">Load (%)</div>
+        <svg width="100%" height="110" viewBox="0 0 480 110" preserveAspectRatio="none"><g stroke="rgba(233,233,237,.06)"><line x1="0" y1="30" x2="480" y2="30"></line><line x1="0" y1="65" x2="480" y2="65"></line><line x1="0" y1="100" x2="480" y2="100"></line></g><path d="M0,62 L80,60 L160,64 L240,61 L330,62 L340,55 L420,56 L480,54" fill="none" stroke="#968ae0" stroke-width="1.6"></path></svg></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
+      <div style="background:#232532;border-radius:8px;padding:14px 16px">
+        <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px"><span style="font-size:12.5px;font-weight:600">Battery health</span><span style="font-size:10.5px;color:#75798c">from discharge curves + self-tests</span></div>
+        <div style="display:flex;gap:18px;align-items:flex-end">
+          <div><div style="font-size:26px;font-weight:600;letter-spacing:-.02em">87<span style="font-size:14px;color:#9397ab">%</span></div><div style="font-size:10.5px;color:#75798c">est. capacity vs new</div></div>
+          <svg width="220" height="54" viewBox="0 0 220 54"><polyline points="0,10 30,11 60,13 90,15 120,19 150,24 180,30 220,34" fill="none" stroke="#968ae0" stroke-width="1.5"></polyline><line x1="0" y1="46" x2="220" y2="46" stroke="rgba(233,233,237,.1)" stroke-dasharray="3 3"></line><text x="0" y="53" font-size="8.5" fill="#595d6c" font-family="Inter">2025-09</text><text x="188" y="53" font-size="8.5" fill="#595d6c" font-family="Inter">now</text></svg>
+        </div>
+        <div style="display:flex;gap:16px;font-size:11px;color:#9397ab;margin-top:10px"><span>Last self-test <b style="color:#e9e9ed;font-weight:500">passed · 12 d ago</b></span><span>Est. replacement <b style="color:oklch(0.85 0.09 80);font-weight:500">2027-03</b></span></div>
+      </div>
+      <div style="background:#232532;border-radius:8px;padding:14px 16px">
+        <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:10px"><span style="font-size:12.5px;font-weight:600">NUT clients</span><span style="font-size:10.5px;color:#75798c">TCP 3493 on the device</span><span style="margin-left:auto;font-size:10px;letter-spacing:.06em;padding:2px 8px;border-radius:6px;background:#292b31;color:#b2b6ca">SHUTDOWN AT 20% BATT</span></div>
+        <div style="display:flex;flex-direction:column;gap:7px;font-size:12px">
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.72 0.09 165)"></span><span style="font-weight:500">unraid-tower</span><span style="color:#75798c">10.0.0.2 · upsmon primary</span><span style="margin-left:auto;color:#9397ab">connected 41 d</span></div>
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.72 0.09 165)"></span><span style="font-weight:500">proxmox-01</span><span style="color:#75798c">10.0.0.5 · upsmon secondary</span><span style="margin-left:auto;color:#9397ab">connected 12 d</span></div>
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:#595d6c"></span><span style="font-weight:500">synology-ds</span><span style="color:#75798c">10.0.0.9</span><span style="margin-left:auto;color:#75798c">last poll 6 h ago</span></div>
+        </div>
+      </div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="font-size:12.5px;font-weight:600;margin-bottom:10px">Configuration</div>
+      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px">
+        <div class="field"><label>Name</label><input class="input" value="rack-b-cyber"></div>
+        <div class="field"><label>Group</label><input class="input" value="rack-b"></div>
+        <div class="field"><label>Profile</label><input class="input" value="default"></div>
+        <div class="field"><label>Pin firmware (empty = rollout)</label><input class="input" value="" placeholder="follows rollout"></div>
+      </div>
+      <div class="field" style="margin-top:10px"><label>Per-device overrides (JSON)</label><textarea class="input" style="min-height:56px;font-family:ui-monospace,monospace;font-size:12px">{"upload_mode": 0, "hid_poll_ms": 250}</textarea></div>
+      <div style="display:flex;align-items:center;gap:10px;margin-top:10px">
+        <span class="btn btn-primary" style="font-size:12.5px;padding:5px 12px">Push config</span>
+        <span style="font-size:11px;color:#75798c">Effective rev 14 · applied on next check-in (≤60 s)</span>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="2b"><div class="dv-olabel"><a class="dv-oid" href="#2b">2b</a>Events & alerting — timeline, rules, delivery channels</div>
+<div class="dv-card" style="width:1280px;background:#161826;display:flex;min-height:620px">
+  <div style="width:198px;flex:none;border-right:1px solid rgba(233,233,237,.09);display:flex;flex-direction:column;padding:18px 0">
+    <div style="display:flex;align-items:center;gap:9px;padding:0 18px 18px"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M10 1 4 10h4l-1 7 7-10h-4z" fill="#9184d9"></path></svg><div><div style="font-size:14px;font-weight:600;letter-spacing:-.01em">upsmond</div><div style="font-size:10px;color:#75798c">fleet v0.4.2</div></div></div>
+    <div style="display:flex;flex-direction:column;gap:2px;padding:0 10px;font-size:13px">
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Fleet</div>
+      <div style="padding:7px 9px;border-radius:8px;background:rgba(145,132,217,.12);color:#d2cefd;font-weight:500">Events</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Profiles</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Firmware</div>
+      <div style="display:flex;align-items:center;padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Alerts<span style="margin-left:auto;font-size:10px;background:#423a6a;color:#f5f4ff;padding:1px 7px;border-radius:8px">2</span></div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Add device</div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:0;padding:22px 26px;display:grid;grid-template-columns:1.4fr 1fr;gap:16px;align-content:start">
+    <div style="grid-column:1/-1;display:flex;align-items:baseline;gap:14px"><span style="font-size:19px;font-weight:500;letter-spacing:-.015em">Events & alerting</span><span style="font-size:12px;color:#9397ab">last 24 h · 2 alerts fired</span>
+      <div style="margin-left:auto;display:flex;gap:4px">
+        <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#d2cefd;border:1px solid #9184d9">All</span>
+        <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">Power</span>
+        <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">Battery</span>
+        <span style="font-size:11px;padding:3px 10px;border-radius:6px;color:#9397ab;border:1px solid rgba(233,233,237,.12)">Device</span>
+      </div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="font-size:12.5px;font-weight:600;margin-bottom:10px">Timeline</div>
+      <div style="display:flex;flex-direction:column;font-size:12px">
+        <div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid rgba(233,233,237,.06)"><span style="color:#595d6c;font-family:ui-monospace,monospace;font-size:11px;flex:none;width:76px">04:12:41</span><span style="font-weight:500;flex:none;width:104px">rack-b-cyber</span><span style="color:oklch(0.85 0.09 80)">alert sent</span><span style="color:#75798c">→ ntfy, telegram (2 of 2 delivered)</span></div>
+        <div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid rgba(233,233,237,.06)"><span style="color:#595d6c;font-family:ui-monospace,monospace;font-size:11px;flex:none;width:76px">04:12:38</span><span style="font-weight:500;flex:none;width:104px">rack-b-cyber</span><span style="color:oklch(0.85 0.09 80)">power lost</span><span style="color:#75798c">input 0.0 V · on battery at 38% load</span></div>
+        <div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid rgba(233,233,237,.06)"><span style="color:#595d6c;font-family:ui-monospace,monospace;font-size:11px;flex:none;width:76px">02:40:11</span><span style="font-weight:500;flex:none;width:104px">core-eaton</span><span style="color:#b2b6ca">self-test passed</span><span style="color:#75798c">scheduled weekly · 14 s on battery</span></div>
+        <div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid rgba(233,233,237,.06)"><span style="color:#595d6c;font-family:ui-monospace,monospace;font-size:11px;flex:none;width:76px">01:15:02</span><span style="font-weight:500;flex:none;width:104px">nas-closet</span><span style="color:#b2b6ca">config applied</span><span style="color:#75798c">profile default rev 14</span></div>
+        <div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid rgba(233,233,237,.06)"><span style="color:#595d6c;font-family:ui-monospace,monospace;font-size:11px;flex:none;width:76px">yesterday</span><span style="font-weight:500;flex:none;width:104px">lab-tripp</span><span style="color:oklch(0.72 0.09 165)">power restored</span><span style="color:#75798c">on battery 3 m 12 s · lowest batt 91%</span></div>
+        <div style="display:flex;gap:10px;padding:7px 0;border-bottom:1px solid rgba(233,233,237,.06)"><span style="color:#595d6c;font-family:ui-monospace,monospace;font-size:11px;flex:none;width:76px">yesterday</span><span style="font-weight:500;flex:none;width:104px">lab-tripp</span><span style="color:oklch(0.85 0.09 80)">power lost</span><span style="color:#75798c">brownout · input sagged to 96 V first</span></div>
+        <div style="display:flex;gap:10px;padding:7px 0"><span style="color:#595d6c;font-family:ui-monospace,monospace;font-size:11px;flex:none;width:76px">3 d ago</span><span style="font-weight:500;flex:none;width:104px">garage-apc</span><span style="color:oklch(0.8 0.1 25)">device offline</span><span style="color:#75798c">missed 3 check-ins · last RSSI −82 dBm</span></div>
+      </div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:12px">
+      <div style="background:#232532;border-radius:8px;padding:14px 16px">
+        <div style="display:flex;align-items:baseline;margin-bottom:10px"><span style="font-size:12.5px;font-weight:600">Alert rules</span><span class="btn btn-ghost" style="margin-left:auto;font-size:11.5px">+ New rule</span></div>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:12px">
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:#968ae0;flex:none"></span><span>Power lost / restored</span><span style="margin-left:auto;color:#75798c;font-size:11px">all devices → all channels</span></div>
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:#968ae0;flex:none"></span><span>Battery below 20%</span><span style="margin-left:auto;color:#75798c;font-size:11px">all devices → ntfy, email</span></div>
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:#968ae0;flex:none"></span><span>Device offline &gt; 10 min</span><span style="margin-left:auto;color:#75798c;font-size:11px">all devices → telegram</span></div>
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:#595d6c;flex:none"></span><span style="color:#9397ab">Battery health below 80%</span><span style="margin-left:auto;color:#595d6c;font-size:11px">paused</span></div>
+        </div>
+      </div>
+      <div style="background:#232532;border-radius:8px;padding:14px 16px">
+        <div style="font-size:12.5px;font-weight:600;margin-bottom:10px">Channels</div>
+        <div style="display:flex;flex-direction:column;gap:8px;font-size:12px">
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.72 0.09 165);flex:none"></span><span style="font-weight:500">ntfy</span><span style="color:#75798c;font-family:ui-monospace,monospace;font-size:11px">ntfy.sh/ups-home</span><span class="btn btn-ghost" style="margin-left:auto;font-size:11px">Test</span></div>
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.72 0.09 165);flex:none"></span><span style="font-weight:500">Telegram</span><span style="color:#75798c;font-size:11px">@homelab_bot</span><span class="btn btn-ghost" style="margin-left:auto;font-size:11px">Test</span></div>
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.72 0.09 165);flex:none"></span><span style="font-weight:500">Webhook</span><span style="color:#75798c;font-size:11px">POST /hooks/ups → n8n</span><span class="btn btn-ghost" style="margin-left:auto;font-size:11px">Test</span></div>
+          <div style="display:flex;align-items:center;gap:8px"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.85 0.09 80);flex:none"></span><span style="font-weight:500">Email</span><span style="color:oklch(0.85 0.09 80);font-size:11px">SMTP auth failed · 2 h ago</span><span class="btn btn-ghost" style="margin-left:auto;font-size:11px">Fix</span></div>
+        </div>
+        <div style="font-size:10.5px;color:#595d6c;margin-top:10px">Delivery log: 14 sent this week · 0 failed (excl. email)</div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="2c"><div class="dv-olabel"><a class="dv-oid" href="#2c">2c</a>Firmware — versions, staged OTA rollout, crash-loop rollback</div>
+<div class="dv-card" style="width:1280px;background:#161826;display:flex;min-height:560px">
+  <div style="width:198px;flex:none;border-right:1px solid rgba(233,233,237,.09);display:flex;flex-direction:column;padding:18px 0">
+    <div style="display:flex;align-items:center;gap:9px;padding:0 18px 18px"><svg width="18" height="18" viewBox="0 0 18 18"><path d="M10 1 4 10h4l-1 7 7-10h-4z" fill="#9184d9"></path></svg><div><div style="font-size:14px;font-weight:600;letter-spacing:-.01em">upsmond</div><div style="font-size:10px;color:#75798c">fleet v0.4.2</div></div></div>
+    <div style="display:flex;flex-direction:column;gap:2px;padding:0 10px;font-size:13px">
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Fleet</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Events</div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Profiles</div>
+      <div style="padding:7px 9px;border-radius:8px;background:rgba(145,132,217,.12);color:#d2cefd;font-weight:500">Firmware</div>
+      <div style="display:flex;align-items:center;padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Alerts<span style="margin-left:auto;font-size:10px;background:#423a6a;color:#f5f4ff;padding:1px 7px;border-radius:8px">2</span></div>
+      <div style="padding:7px 9px;border-radius:8px;color:#9397ab" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed">Add device</div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:0;padding:22px 26px">
+    <div style="display:flex;align-items:baseline;gap:14px;margin-bottom:16px"><span style="font-size:19px;font-weight:500;letter-spacing:-.015em">Firmware</span><span style="font-size:12px;color:#9397ab">rollout 0.4.2 in progress</span><span class="btn btn-primary" style="margin-left:auto;font-size:12.5px;padding:5px 12px">Upload version</span></div>
+    <div style="display:grid;grid-template-columns:1fr 1.3fr;gap:12px">
+      <div style="background:#232532;border-radius:8px;padding:14px 16px">
+        <div style="font-size:12.5px;font-weight:600;margin-bottom:10px">Versions</div>
+        <div style="display:flex;flex-direction:column;font-size:12.5px">
+          <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(233,233,237,.06)"><span style="font-family:ui-monospace,monospace;font-weight:600">0.4.2</span><span style="font-size:10px;letter-spacing:.06em;padding:2px 8px;border-radius:6px;background:#423a6a;color:#e7e5fe">ROLLOUT TARGET</span><span style="margin-left:auto;color:#75798c;font-size:11px">1.38 MB · full image set · 2 d ago</span></div>
+          <div style="display:flex;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid rgba(233,233,237,.06)"><span style="font-family:ui-monospace,monospace;font-weight:600">0.4.1</span><span style="margin-left:auto;color:#75798c;font-size:11px">1.37 MB · 3 w ago · 1 device</span></div>
+          <div style="display:flex;align-items:center;gap:10px;padding:8px 0"><span style="font-family:ui-monospace,monospace;font-weight:600">0.3.9</span><span style="margin-left:auto;color:#75798c;font-size:11px">1.31 MB · 2 mo ago · 1 device</span></div>
+        </div>
+        <div class="field" style="margin-top:12px"><label>Upload ups_monitor.bin · bootloader · partition-table · merged.bin</label><div style="display:flex;gap:8px"><input class="input" placeholder="version, e.g. 0.4.3" style="flex:1"><span class="btn btn-secondary" style="font-size:12px;padding:5px 11px;flex:none">Choose file</span></div></div>
+      </div>
+      <div style="background:#232532;border-radius:8px;padding:14px 16px">
+        <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:12px"><span style="font-size:12.5px;font-weight:600">Staged rollout — 0.4.1 → 0.4.2</span><span style="margin-left:auto;font-size:10.5px;color:#75798c">auto-advance after soak</span></div>
+        <div style="display:flex;flex-direction:column;gap:12px">
+          <div><div style="display:flex;font-size:12px;margin-bottom:5px"><span style="font-weight:500">Stage 1 · Canary</span><span style="margin-left:auto;color:oklch(0.72 0.09 165)">done · 1/1 · soaked 24 h</span></div>
+            <div style="height:4px;border-radius:2px;background:#292b31"><div style="width:100%;height:100%;border-radius:2px;background:oklch(0.72 0.09 165)"></div></div>
+            <div style="font-size:10.5px;color:#595d6c;margin-top:3px">lab-tripp · 0 crash-loops, 0 brownouts</div></div>
+          <div><div style="display:flex;font-size:12px;margin-bottom:5px"><span style="font-weight:500">Stage 2 · 25%</span><span style="margin-left:auto;color:oklch(0.72 0.09 165)">done · 2/2 · soaked 24 h</span></div>
+            <div style="height:4px;border-radius:2px;background:#292b31"><div style="width:100%;height:100%;border-radius:2px;background:oklch(0.72 0.09 165)"></div></div>
+            <div style="font-size:10.5px;color:#595d6c;margin-top:3px">office-eaton, studio-cyber</div></div>
+          <div><div style="display:flex;font-size:12px;margin-bottom:5px"><span style="font-weight:500">Stage 3 · Fleet</span><span style="margin-left:auto;color:#d2cefd">updating · 3/5</span></div>
+            <div style="height:4px;border-radius:2px;background:#292b31"><div style="width:60%;height:100%;border-radius:2px;background:#968ae0"></div></div>
+            <div style="font-size:10.5px;color:#595d6c;margin-top:3px">nas-closet pinned to 0.4.1 (skipped) · garage-apc offline (will update on return)</div></div>
+        </div>
+        <div style="display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(233,233,237,.07)">
+          <span style="font-size:11px;color:#9397ab">Rollback: a device that crash-loops 3× on the new image reverts to its previous partition automatically and is held back.</span>
+          <span class="btn btn-secondary" style="margin-left:auto;font-size:12px;padding:5px 11px;flex:none">Pause rollout</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="2d"><div class="dv-olabel"><a class="dv-oid" href="#2d">2d</a>On-device UI — Status, with raw HID inspector</div>
+<div class="dv-card" style="width:840px;background:#161826">
+  <div style="display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid rgba(233,233,237,.08)">
+    <span style="width:8px;height:8px;border-radius:50%;background:oklch(0.72 0.09 165)"></span>
+    <span style="font-size:14.5px;font-weight:600">rack-b-cyber</span>
+    <span style="font-size:11px;color:#75798c">10.0.0.43 · esp32-a4c1</span>
+    <span style="margin-left:auto;font-size:11px;color:#75798c">v0.4.2</span>
+  </div>
+  <div style="display:flex;gap:2px;padding:10px 20px 0;font-size:12.5px">
+    <span style="padding:6px 12px;border-radius:8px 8px 0 0;background:#232532;color:#d2cefd;font-weight:500">Status</span>
+    <span style="padding:6px 12px;color:#9397ab">WiFi</span>
+    <span style="padding:6px 12px;color:#9397ab">Settings</span>
+    <span style="padding:6px 12px;color:#9397ab">Logs</span>
+    <span style="padding:6px 12px;color:#9397ab">System</span>
+  </div>
+  <div style="padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px">
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px">
+        <span style="font-size:12.5px;font-weight:600">CyberPower CP1350PFCLCD</span>
+        <span style="font-size:10px;letter-spacing:.06em;padding:2px 8px;border-radius:6px;background:oklch(0.28 0.05 165);color:oklch(0.8 0.09 165)">ON LINE</span>
+        <div style="margin-left:auto;display:flex;gap:8px"><span class="btn btn-secondary" style="font-size:11.5px;padding:4px 10px">Run self-test</span><span class="btn btn-secondary" style="font-size:11.5px;padding:4px 10px">Beeper: on</span></div>
+      </div>
+      <div style="display:grid;grid-template-columns:repeat(6,1fr);gap:10px">
+        <div><div style="font-size:17px;font-weight:600">38%</div><div style="font-size:10.5px;color:#75798c">Load</div></div>
+        <div><div style="font-size:17px;font-weight:600">100%</div><div style="font-size:10.5px;color:#75798c">Battery</div></div>
+        <div><div style="font-size:17px;font-weight:600">46 min</div><div style="font-size:10.5px;color:#75798c">Runtime</div></div>
+        <div><div style="font-size:17px;font-weight:600">214 W</div><div style="font-size:10.5px;color:#75798c">Output power</div></div>
+        <div><div style="font-size:17px;font-weight:600">121.4 V</div><div style="font-size:10.5px;color:#75798c">Input</div></div>
+        <div><div style="font-size:17px;font-weight:600">120.9 V</div><div style="font-size:10.5px;color:#75798c">Output</div></div>
+      </div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="font-size:12.5px;font-weight:600;margin-bottom:10px">Device</div>
+      <div style="display:grid;grid-template-columns:repeat(5,1fr);gap:10px">
+        <div><div style="font-size:14px;font-weight:600">−61 dBm</div><div style="font-size:10.5px;color:#75798c">WiFi signal</div></div>
+        <div><div style="font-size:14px;font-weight:600">17 dBm <span style="font-size:10px;font-weight:400;color:oklch(0.85 0.09 80)">auto</span></div><div style="font-size:10.5px;color:#75798c">TX power</div></div>
+        <div><div style="font-size:14px;font-weight:600">12 d 4 h</div><div style="font-size:10.5px;color:#75798c">Uptime</div></div>
+        <div><div style="font-size:14px;font-weight:600">ok</div><div style="font-size:10.5px;color:#75798c">Server link</div></div>
+        <div><div style="font-size:14px;font-weight:600">connected</div><div style="font-size:10.5px;color:#75798c">MQTT / HA</div></div>
+      </div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px"><span style="font-size:12.5px;font-weight:600">Raw HID inspector</span><span style="font-size:10.5px;color:#75798c">live · every report, µs timestamps</span><span class="btn btn-ghost" style="margin-left:auto;font-size:11px">Pause</span></div>
+      <div style="font-family:ui-monospace,Menlo,monospace;font-size:11px;line-height:1.9;color:#9397ab">
+        <div style="display:flex;gap:14px"><span style="color:#595d6c;flex:none;width:132px">04:20:51.204118</span><span style="flex:1">UPS.PowerSummary.PercentLoad</span><span style="color:#e9e9ed">38</span><span style="color:#595d6c">was 37</span></div>
+        <div style="display:flex;gap:14px"><span style="color:#595d6c;flex:none;width:132px">04:20:49.881402</span><span style="flex:1">UPS.Output.Voltage</span><span style="color:#e9e9ed">120.9</span><span style="color:#595d6c">was 121.0</span></div>
+        <div style="display:flex;gap:14px"><span style="color:#595d6c;flex:none;width:132px">04:20:47.112860</span><span style="flex:1">UPS.PowerSummary.RemainingCapacity</span><span style="color:#e9e9ed">100</span><span style="color:#595d6c">no change · 4.2 s</span></div>
+        <div style="display:flex;gap:14px"><span style="color:#595d6c;flex:none;width:132px">04:20:44.990233</span><span style="flex:1">UPS.Input.Voltage</span><span style="color:#e9e9ed">121.4</span><span style="color:#595d6c">was 121.6</span></div>
+      </div>
+    </div>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="2e"><div class="dv-olabel"><a class="dv-oid" href="#2e">2e</a>On-device UI — Settings</div>
+<div class="dv-card" style="width:840px;background:#161826">
+  <div style="display:flex;align-items:center;gap:10px;padding:14px 20px;border-bottom:1px solid rgba(233,233,237,.08)">
+    <span style="width:8px;height:8px;border-radius:50%;background:oklch(0.72 0.09 165)"></span>
+    <span style="font-size:14.5px;font-weight:600">rack-b-cyber</span>
+    <span style="font-size:11px;color:#75798c">10.0.0.43 · esp32-a4c1</span>
+    <span style="margin-left:auto;font-size:11px;color:#75798c">v0.4.2</span>
+  </div>
+  <div style="display:flex;gap:2px;padding:10px 20px 0;font-size:12.5px">
+    <span style="padding:6px 12px;color:#9397ab">Status</span>
+    <span style="padding:6px 12px;color:#9397ab">WiFi</span>
+    <span style="padding:6px 12px;border-radius:8px 8px 0 0;background:#232532;color:#d2cefd;font-weight:500">Settings</span>
+    <span style="padding:6px 12px;color:#9397ab">Logs</span>
+    <span style="padding:6px 12px;color:#9397ab">System</span>
+  </div>
+  <div style="padding:16px 20px 20px;display:flex;flex-direction:column;gap:12px">
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="font-size:12.5px;font-weight:600;margin-bottom:8px">Identity</div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+        <div class="field"><label>Device name</label><input class="input" value="rack-b-cyber"></div>
+        <div class="field"><label>Hostname (mDNS)</label><input class="input" value="rack-b-cyber.local"></div>
+      </div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="font-size:12.5px;font-weight:600;margin-bottom:8px">MQTT / Home Assistant</div>
+      <div class="field"><label>Broker URI</label><input class="input" value="mqtt://10.0.0.5:1883"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:10px;margin-top:8px">
+        <div class="field"><label>Username</label><input class="input" value="ups"></div>
+        <div class="field"><label>Password</label><input class="input" type="password" placeholder="(unchanged)"></div>
+        <div class="field"><label>Discovery prefix</label><input class="input" value="homeassistant"></div>
+        <div class="field"><label>Min publish interval</label><input class="input" value="1000 ms"></div>
+      </div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="font-size:12.5px;font-weight:600;margin-bottom:8px">Fleet server</div>
+      <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:10px">
+        <div class="field"><label>Server URL</label><input class="input" value="http://10.0.0.2:8080"></div>
+        <div class="field"><label>Pairing token</label><input class="input" type="password" placeholder="(unchanged)"></div>
+      </div>
+      <div style="display:grid;grid-template-columns:1.6fr 1fr;gap:10px;margin-top:8px">
+        <div class="field"><label>Upload mode</label><div class="seg"><span class="seg-opt" style="color:#9184d9;box-shadow:inset 0 0 0 1px #9184d9">Realtime</span><span class="seg-opt">Batched</span><span class="seg-opt">Auto</span></div></div>
+        <div class="field"><label>Batch interval (batched/auto)</label><input class="input" value="30 s"></div>
+      </div>
+    </div>
+    <div style="background:#232532;border-radius:8px;padding:14px 16px">
+      <div style="font-size:12.5px;font-weight:600;margin-bottom:8px">UPS & features</div>
+      <div style="display:grid;grid-template-columns:1fr 2fr;gap:10px;align-items:end">
+        <div class="field"><label>HID poll interval</label><input class="input" value="250 ms"></div>
+        <div style="display:flex;flex-direction:column;gap:6px;padding-bottom:2px">
+          <label class="radio" style="font-size:12.5px"><input type="checkbox" checked><span class="dot" style="border-radius:4px;border-color:#9184d9;background:#9184d9;box-shadow:inset 0 0 0 3px #161826"></span>NUT server — lets Unraid / Proxmox / NAS shut down via this device</label>
+          <label class="radio" style="font-size:12.5px"><input type="checkbox"><span class="dot" style="border-radius:4px"></span>Spill buffer to flash during long outages (wears flash slowly)</label>
+        </div>
+      </div>
+    </div>
+    <div style="display:flex;gap:10px;align-items:center">
+      <span class="btn btn-primary" style="font-size:12.5px;padding:5px 12px">Save settings</span>
+      <span style="font-size:11px;color:#75798c">Secrets are only sent when changed · managed fields show a profile badge when a fleet profile owns them</span>
+    </div>
+  </div>
+</div></div>
+
+<div class="dv-opt" id="2f"><div class="dv-olabel"><a class="dv-oid" href="#2f">2f</a>Mobile — fleet overview at 390px</div>
+<div class="dv-card" style="width:390px;background:#161826">
+  <div style="display:flex;align-items:center;gap:8px;padding:14px 16px 10px">
+    <svg width="16" height="16" viewBox="0 0 18 18"><path d="M10 1 4 10h4l-1 7 7-10h-4z" fill="#9184d9"></path></svg>
+    <span style="font-size:14px;font-weight:600">upsmond</span>
+    <span style="margin-left:auto;font-size:11px;color:#75798c">7/8 online</span>
+  </div>
+  <div style="display:flex;gap:8px;padding:0 16px 12px">
+    <div style="flex:1;background:#232532;border-radius:8px;padding:9px 11px"><div style="font-size:15px;font-weight:600">2.11 kW</div><div style="font-size:9.5px;color:#75798c">output now</div></div>
+    <div style="flex:1;background:#232532;border-radius:8px;padding:9px 11px"><div style="font-size:15px;font-weight:600">31.4 kWh</div><div style="font-size:9.5px;color:#75798c">today</div></div>
+    <div style="flex:1;background:#232532;border-radius:8px;padding:9px 11px"><div style="font-size:15px;font-weight:600;color:oklch(0.85 0.09 80)">1</div><div style="font-size:9.5px;color:#75798c">on battery</div></div>
+  </div>
+  <div style="margin:0 16px 12px;background:#232532;border-radius:8px;border-left:2px solid oklch(0.78 0.1 80);padding:11px 13px">
+    <div style="display:flex;align-items:center;gap:8px"><span style="font-size:12.5px;font-weight:600">rack-b-cyber</span><span style="font-size:9.5px;letter-spacing:.06em;padding:2px 7px;border-radius:5px;background:oklch(0.35 0.06 80);color:oklch(0.85 0.09 80)">ON BATTERY</span><span style="margin-left:auto;font-size:13px;font-weight:600;color:oklch(0.85 0.09 80)">18 min</span></div>
+    <div style="font-size:10.5px;color:#9397ab;margin-top:3px">batt 76% ↓ · 214 W · power lost 04:12</div>
+  </div>
+  <div style="display:flex;flex-direction:column;padding:0 16px 8px">
+    <div style="display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid rgba(233,233,237,.06)"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.72 0.09 165);flex:none"></span><div style="min-width:0"><div style="font-size:12.5px;font-weight:500">core-eaton</div><div style="font-size:10px;color:#75798c">Eaton 9130</div></div><div style="margin-left:auto;text-align:right"><div style="font-size:12.5px">887 W</div><div style="font-size:10px;color:#75798c">load 61% · batt 100%</div></div></div>
+    <div style="display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid rgba(233,233,237,.06)"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.72 0.09 165);flex:none"></span><div style="min-width:0"><div style="font-size:12.5px;font-weight:500">nas-closet</div><div style="font-size:10px;color:#75798c">APC Back-UPS 950</div></div><div style="margin-left:auto;text-align:right"><div style="font-size:12.5px">402 W</div><div style="font-size:10px;color:#75798c">load 55% · batt 100%</div></div></div>
+    <div style="display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid rgba(233,233,237,.06)"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.72 0.09 165);flex:none"></span><div style="min-width:0"><div style="font-size:12.5px;font-weight:500">rack-a-apc</div><div style="font-size:10px;color:#75798c">APC Smart-UPS 1500</div></div><div style="margin-left:auto;text-align:right"><div style="font-size:12.5px">318 W</div><div style="font-size:10px;color:#75798c">load 42% · batt 100%</div></div></div>
+    <div style="display:flex;align-items:center;gap:10px;min-height:44px;border-bottom:1px solid rgba(233,233,237,.06)"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.72 0.09 165);flex:none"></span><div style="min-width:0"><div style="font-size:12.5px;font-weight:500">lab-tripp</div><div style="font-size:10px;color:#75798c">Tripp Lite SMART1500</div></div><div style="margin-left:auto;text-align:right"><div style="font-size:12.5px">176 W</div><div style="font-size:10px;color:#75798c">load 22% · batt 98%</div></div></div>
+    <div style="display:flex;align-items:center;gap:10px;min-height:44px;opacity:.55"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.62 0.13 25);flex:none"></span><div style="min-width:0"><div style="font-size:12.5px;font-weight:500">garage-apc</div><div style="font-size:10px;color:#75798c">APC Back-UPS 650</div></div><div style="margin-left:auto;text-align:right"><div style="font-size:12.5px;color:oklch(0.8 0.1 25)">offline</div><div style="font-size:10px;color:#75798c">3 d ago</div></div></div>
+  </div>
+  <div style="display:flex;border-top:1px solid rgba(233,233,237,.08)">
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0;color:#d2cefd;font-size:10px;min-height:44px;justify-content:center"><svg width="15" height="15" viewBox="0 0 14 14"><rect x="1" y="1" width="5" height="5" rx="1" fill="currentColor"></rect><rect x="8" y="1" width="5" height="5" rx="1" fill="currentColor" opacity=".5"></rect><rect x="1" y="8" width="5" height="5" rx="1" fill="currentColor" opacity=".5"></rect><rect x="8" y="8" width="5" height="5" rx="1" fill="currentColor" opacity=".5"></rect></svg>Fleet</div>
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0;color:#75798c;font-size:10px;min-height:44px;justify-content:center"><svg width="15" height="15" viewBox="0 0 14 14"><path d="M2 11h2V6H2zM6 11h2V3H6zM10 11h2V8h-2z" fill="currentColor"></path></svg>Events</div>
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0;color:#75798c;font-size:10px;min-height:44px;justify-content:center"><svg width="15" height="15" viewBox="0 0 14 14"><path d="M7 2a3.5 3.5 0 0 1 3.5 3.5c0 3 1.5 4 1.5 4H2s1.5-1 1.5-4A3.5 3.5 0 0 1 7 2z" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg>Alerts</div>
+    <div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px;padding:9px 0;color:#75798c;font-size:10px;min-height:44px;justify-content:center"><svg width="15" height="15" viewBox="0 0 14 14"><circle cx="7" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="1.4"></circle><path d="M7 1v2M7 11v2M1 7h2M11 7h2" stroke="currentColor" stroke-width="1.4"></path></svg>More</div>
+  </div>
+</div></div>
+
+</div>
+<p class="dv-next">Try next: "build the Add-device / flasher flow" · "Profiles page" · "make <a class="dv-oid" href="#2a">2a</a> a working prototype with live data"</p>
+</section>
+
+<section class="dv-turn" id="t1">
+<div class="dv-thd"><a class="dv-tid" href="#t1">1</a><span class="dv-tname">Fleet overview — chosen direction (others discarded)</span></div>
+<div style="max-width:860px;margin:0 0 24px;font:12.5px/1.6 Inter,system-ui,sans-serif;color:rgba(233,233,237,.55)">Assumptions: 8-device home-lab fleet, one on battery, one offline. Data shapes taken from <span style="font-family:ui-monospace,monospace">app.js</span> (load, battery, watts, fw, rssi, last-seen, buffered/dropped). <a href="#1b">1b</a> is the chosen console direction — sidebar, alert cards, dense table. Status colors are low-chroma OKLCH derivations to stay inside Nocturne's quiet ramps.</div>
+<div class="dv-opts">
+
+<div class="dv-opt" id="1b"><div class="dv-olabel"><a class="dv-oid" href="#1b">1b</a>Console — sidebar, alert cards + dense table (recommended start)</div>
+<div class="dv-card" style="width:1280px;background:#161826;display:flex;min-height:720px">
+  <div style="width:198px;flex:none;border-right:1px solid rgba(233,233,237,.09);display:flex;flex-direction:column;padding:18px 0">
+    <div style="display:flex;align-items:center;gap:9px;padding:0 18px 18px">
+      <svg width="18" height="18" viewBox="0 0 18 18"><path d="M10 1 4 10h4l-1 7 7-10h-4z" fill="#9184d9"></path></svg>
+      <div><div style="font-size:14px;font-weight:600;letter-spacing:-.01em">upsmond</div><div style="font-size:10px;color:#75798c">fleet v0.4.2</div></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:2px;padding:0 10px">
+      <div style="display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;background:rgba(145,132,217,.12);color:#d2cefd;font-size:13px;font-weight:500"><svg width="14" height="14" viewBox="0 0 14 14"><rect x="1" y="1" width="5" height="5" rx="1" fill="currentColor"></rect><rect x="8" y="1" width="5" height="5" rx="1" fill="currentColor" opacity=".5"></rect><rect x="1" y="8" width="5" height="5" rx="1" fill="currentColor" opacity=".5"></rect><rect x="8" y="8" width="5" height="5" rx="1" fill="currentColor" opacity=".5"></rect></svg>Fleet</div>
+      <div style="display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;color:#9397ab;font-size:13px" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M2 11h2V6H2zM6 11h2V3H6zM10 11h2V8h-2z" fill="currentColor"></path></svg>Events</div>
+      <div style="display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;color:#9397ab;font-size:13px" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed"><svg width="14" height="14" viewBox="0 0 14 14"><circle cx="7" cy="7" r="2.4" fill="none" stroke="currentColor" stroke-width="1.4"></circle><path d="M7 1v2M7 11v2M1 7h2M11 7h2" stroke="currentColor" stroke-width="1.4"></path></svg>Profiles</div>
+      <div style="display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;color:#9397ab;font-size:13px" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 1v8M4 6l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4"></path><path d="M2 11v2h10v-2" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg>Firmware</div>
+      <div style="display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;color:#9397ab;font-size:13px" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 2a3.5 3.5 0 0 1 3.5 3.5c0 3 1.5 4 1.5 4H2s1.5-1 1.5-4A3.5 3.5 0 0 1 7 2z" fill="none" stroke="currentColor" stroke-width="1.4"></path><path d="M5.8 12a1.3 1.3 0 0 0 2.4 0" fill="none" stroke="currentColor" stroke-width="1.4"></path></svg>Alerts<span style="margin-left:auto;font-size:10px;background:#423a6a;color:#f5f4ff;padding:1px 7px;border-radius:8px">2</span></div>
+      <div style="display:flex;align-items:center;gap:9px;padding:7px 9px;border-radius:8px;color:#9397ab;font-size:13px" style-hover="background:rgba(233,233,237,.06);color:#e9e9ed"><svg width="14" height="14" viewBox="0 0 14 14"><path d="M7 3v8M3 7h8" stroke="currentColor" stroke-width="1.4"></path></svg>Add device</div>
+    </div>
+    <div style="margin-top:auto;padding:14px 18px 0;border-top:1px solid rgba(233,233,237,.07)">
+      <div style="font-size:10.5px;color:#75798c;line-height:1.6">VictoriaMetrics · ok<br>MQTT watch · connected<br>Uptime 41d 6h</div>
+    </div>
+  </div>
+  <div style="flex:1;min-width:0;padding:22px 26px">
+    <div style="display:flex;align-items:baseline;gap:14px;margin-bottom:18px">
+      <div style="font-size:19px;font-weight:500;letter-spacing:-.015em">Fleet</div>
+      <div style="font-size:12px;color:#9397ab">7 of 8 online · updated just now</div>
+      <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
+        <span style="display:inline-flex;align-items:center;gap:7px;font-size:12px;color:#d2cefd;border:1px solid #9184d9;border-radius:8px;padding:5px 12px;cursor:pointer"><span style="width:6px;height:6px;border-radius:50%;background:oklch(0.72 0.09 165);box-shadow:0 0 6px oklch(0.72 0.09 165 / .8)"></span>Live · 5 s ▾</span>
+        <span class="btn btn-primary" style="font-size:12.5px;padding:5px 12px">+ Add device</span>
+      </div>
+    </div>
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:12px;margin-bottom:14px">
+      <div style="background:#232532;border-radius:8px;padding:12px 14px"><div style="font-size:22px;font-weight:600;letter-spacing:-.02em">2.11 <span style="font-size:13px;font-weight:400;color:#9397ab">kW</span></div><div style="font-size:11px;color:#75798c;margin-top:2px">Fleet output now</div></div>
+      <div style="background:#232532;border-radius:8px;padding:12px 14px"><div style="font-size:22px;font-weight:600;letter-spacing:-.02em">31.4 <span style="font-size:13px;font-weight:400;color:#9397ab">kWh</span></div><div style="font-size:11px;color:#75798c;margin-top:2px">Energy today</div></div>
+      <div style="background:#232532;border-radius:8px;padding:12px 14px"><div style="font-size:22px;font-weight:600;letter-spacing:-.02em;color:oklch(0.78 0.1 80)">1</div><div style="font-size:11px;color:#75798c;margin-top:2px">On battery</div></div>
+      <div style="background:#232532;border-radius:8px;padding:12px 14px"><div style="font-size:22px;font-weight:600;letter-spacing:-.02em">96 <span style="font-size:13px;font-weight:400;color:#9397ab">%</span></div><div style="font-size:11px;color:#75798c;margin-top:2px">Avg battery health</div></div>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-bottom:16px">
+      <div style="background:#232532;border-radius:8px;border-left:2px solid oklch(0.78 0.1 80);padding:12px 16px;display:flex;align-items:center;gap:16px">
+        <div style="min-width:0"><div style="display:flex;align-items:center;gap:8px"><span style="font-size:13.5px;font-weight:600">rack-b-cyber</span><span style="font-size:10px;letter-spacing:.06em;padding:2px 8px;border-radius:6px;background:oklch(0.35 0.06 80);color:oklch(0.85 0.09 80)">ON BATTERY</span></div>
+        <div style="font-size:11.5px;color:#9397ab;margin-top:3px">Power lost 04:12:38 · draining 1.3 %/min at 214 W</div></div>
+        <div style="margin-left:auto;text-align:right;flex:none"><div style="font-size:19px;font-weight:600;color:oklch(0.85 0.09 80)">18 min</div><div style="font-size:10.5px;color:#75798c">est. runtime · batt 76%</div></div>
+      </div>
+      <div style="background:#232532;border-radius:8px;border-left:2px solid oklch(0.62 0.13 25);padding:12px 16px;display:flex;align-items:center;gap:16px">
+        <div style="min-width:0"><div style="display:flex;align-items:center;gap:8px"><span style="font-size:13.5px;font-weight:600">garage-apc</span><span style="font-size:10px;letter-spacing:.06em;padding:2px 8px;border-radius:6px;background:oklch(0.3 0.07 25);color:oklch(0.8 0.1 25)">OFFLINE</span></div>
+        <div style="font-size:11.5px;color:#9397ab;margin-top:3px">Last seen 3 d ago · fw 0.3.9 · last RSSI −82 dBm</div></div>
+        <div style="margin-left:auto;flex:none"><span class="btn btn-ghost" style="font-size:12px">Troubleshoot</span></div>
+      </div>
+    </div>
+    <table class="table" style="font-size:13px">
+      <thead><tr><th style="width:26px"></th><th>Device</th><th>UPS</th><th>Status</th><th>Load</th><th>Battery</th><th>Output</th><th style="width:88px">1 h</th><th>FW</th><th>Signal</th><th>Seen</th></tr></thead>
+      <tbody>
+      <tr style-hover="cursor:pointer"><td><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:oklch(0.72 0.09 165)"></span></td><td style="font-weight:500">core-eaton</td><td style="color:#9397ab">Eaton 9130</td><td><span style="font-size:11px;color:oklch(0.72 0.09 165)">online</span></td><td>61%</td><td>100%</td><td>887 W</td><td><svg width="76" height="18" viewBox="0 0 76 18"><polyline points="0,9 8,8 16,10 24,9 32,7 40,8 48,6 56,9 64,8 76,7" fill="none" stroke="#968ae0" stroke-width="1.3"></polyline></svg></td><td style="color:#9397ab">0.4.2</td><td style="color:#9397ab">−44 dBm</td><td style="color:#9397ab">2 s</td></tr>
+      <tr style-hover="cursor:pointer"><td><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:oklch(0.72 0.09 165)"></span></td><td style="font-weight:500">nas-closet</td><td style="color:#9397ab">APC Back-UPS 950</td><td><span style="font-size:11px;color:oklch(0.72 0.09 165)">online</span></td><td>55%</td><td>100%</td><td>402 W</td><td><svg width="76" height="18" viewBox="0 0 76 18"><polyline points="0,10 8,10 16,9 24,11 32,10 40,12 48,10 56,11 64,10 76,10" fill="none" stroke="#968ae0" stroke-width="1.3"></polyline></svg></td><td style="color:#9397ab">0.4.1</td><td style="color:#9397ab">−70 dBm</td><td style="color:#9397ab">4 s</td></tr>
+      <tr style="background:linear-gradient(color-mix(in srgb,oklch(0.78 0.1 80) 5%,transparent),color-mix(in srgb,oklch(0.78 0.1 80) 5%,transparent))"><td><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:oklch(0.78 0.1 80)"></span></td><td style="font-weight:500">rack-b-cyber</td><td style="color:#9397ab">CyberPower CP1350PFC</td><td><span style="font-size:11px;color:oklch(0.85 0.09 80)">on battery</span></td><td>38%</td><td style="color:oklch(0.85 0.09 80)">76% ↓</td><td>214 W</td><td><svg width="76" height="18" viewBox="0 0 76 18"><polyline points="0,6 12,6 24,6 36,5 44,7 52,10 60,12 68,14 76,16" fill="none" stroke="oklch(0.78 0.1 80)" stroke-width="1.3"></polyline></svg></td><td style="color:#9397ab">0.4.2</td><td style="color:#9397ab">−61 dBm</td><td style="color:#9397ab">2 s</td></tr>
+      <tr style-hover="cursor:pointer"><td><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:oklch(0.72 0.09 165)"></span></td><td style="font-weight:500">rack-a-apc</td><td style="color:#9397ab">APC Smart-UPS 1500</td><td><span style="font-size:11px;color:oklch(0.72 0.09 165)">online</span></td><td>42%</td><td>100%</td><td>318 W</td><td><svg width="76" height="18" viewBox="0 0 76 18"><polyline points="0,9 8,9 16,8 24,10 32,9 40,9 48,8 56,10 64,9 76,9" fill="none" stroke="#968ae0" stroke-width="1.3"></polyline></svg></td><td style="color:#9397ab">0.4.2</td><td style="color:#9397ab">−52 dBm</td><td style="color:#9397ab">3 s</td></tr>
+      <tr style-hover="cursor:pointer"><td><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:oklch(0.72 0.09 165)"></span></td><td style="font-weight:500">lab-tripp</td><td style="color:#9397ab">Tripp Lite SMART1500</td><td><span style="font-size:11px;color:oklch(0.72 0.09 165)">online</span></td><td>22%</td><td>98%</td><td>176 W</td><td><svg width="76" height="18" viewBox="0 0 76 18"><polyline points="0,11 8,10 16,11 24,10 32,11 40,11 48,10 56,11 64,11 76,10" fill="none" stroke="#968ae0" stroke-width="1.3"></polyline></svg></td><td style="color:#9397ab">0.4.2</td><td style="color:#9397ab">−58 dBm</td><td style="color:#9397ab">1 s</td></tr>
+      <tr style-hover="cursor:pointer"><td><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:oklch(0.72 0.09 165)"></span></td><td style="font-weight:500">office-eaton</td><td style="color:#9397ab">Eaton 5S 700</td><td><span style="font-size:11px;color:oklch(0.72 0.09 165)">online</span></td><td>12%</td><td>100%</td><td>64 W</td><td><svg width="76" height="18" viewBox="0 0 76 18"><polyline points="0,12 8,12 16,12 24,11 32,12 40,12 48,12 56,12 64,11 76,12" fill="none" stroke="#968ae0" stroke-width="1.3"></polyline></svg></td><td style="color:#9397ab">0.4.2</td><td style="color:#9397ab">−47 dBm</td><td style="color:#9397ab">5 s</td></tr>
+      <tr style-hover="cursor:pointer"><td><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:oklch(0.72 0.09 165)"></span></td><td style="font-weight:500">studio-cyber</td><td style="color:#9397ab">CyberPower EC850LCD</td><td><span style="font-size:11px;color:oklch(0.72 0.09 165)">online</span></td><td>8%</td><td>100%</td><td>51 W</td><td><svg width="76" height="18" viewBox="0 0 76 18"><polyline points="0,13 8,13 16,12 24,13 32,13 40,13 48,13 56,12 64,13 76,13" fill="none" stroke="#968ae0" stroke-width="1.3"></polyline></svg></td><td style="color:#9397ab">0.4.2</td><td style="color:#9397ab">−66 dBm</td><td style="color:#9397ab">6 s</td></tr>
+      <tr style="opacity:.55"><td><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:oklch(0.62 0.13 25)"></span></td><td style="font-weight:500">garage-apc</td><td style="color:#9397ab">APC Back-UPS 650</td><td><span style="font-size:11px;color:oklch(0.8 0.1 25)">offline</span></td><td>–</td><td>–</td><td>–</td><td></td><td style="color:#9397ab">0.3.9</td><td style="color:#9397ab">–</td><td style="color:#9397ab">3 d</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div></div>
+
+</div>
+<p class="dv-next">Chosen direction — the pages above in turn <a class="dv-tid" href="#t2">2</a> build on this.</p>
+</section>
+</x-dc>
+</body>
+</html>

@@ -364,7 +364,7 @@ func (s *Store) AddEvent(device, kind, detail string) {
 func (s *Store) Events(device string, limit int) []Event {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	var out []Event
+	out := []Event{}
 	for i := len(s.events) - 1; i >= 0 && len(out) < limit; i-- {
 		if device == "" || s.events[i].Device == device {
 			out = append(out, s.events[i])
