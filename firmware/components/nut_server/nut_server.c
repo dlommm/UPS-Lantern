@@ -245,7 +245,10 @@ static void server_task(void *arg)
             close(sock);
             continue;
         }
-        if (xTaskCreate(client_task, "nut_client", 4096, (void *)(intptr_t)sock,
+        // 8 KB: handle_command puts ~3.3 KB of locals on the stack (vars[32]
+        // alone is 3 KB) before build_vars adds its own frame — 4 KB overflowed
+        // on every real upsmon poll (fleet coredumps 2026-08-31).
+        if (xTaskCreate(client_task, "nut_client", 8192, (void *)(intptr_t)sock,
                         5, NULL) != pdPASS) {
             close(sock);
         }

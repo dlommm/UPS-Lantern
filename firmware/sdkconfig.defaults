@@ -39,3 +39,8 @@ CONFIG_ESP_SYSTEM_PANIC_PRINT_REBOOT=y
 # Headroom for the system event task — our WiFi/IP handlers stay lightweight,
 # but the default 3.5 KB leaves no margin.
 CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=6144
+
+# Headroom for app_main's init sequence — the default 3584 overflowed once in
+# the field (coredump 2026-08-31: canary tripped in task 'main' during boot).
+# Transient cost only; the main task exits after app_main returns.
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144
