@@ -207,6 +207,9 @@ static void upload_task(void *arg)
 
         bool should_flush = false;
         if (mode == UPLOAD_MODE_REALTIME) {
+            // Records are already coalesced into one frame by the 250 ms task
+            // cadence. Flush immediately so the live stream stays sub-second;
+            // every original device timestamp remains intact.
             should_flush = pending > 0;
         } else {
             should_flush = near_full ||

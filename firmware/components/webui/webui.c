@@ -93,13 +93,38 @@ static void set_cors(httpd_req_t *req)
     httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
 }
 
+// Browsers attach Origin to script-initiated writes. Reject cross-site writes
+// once paired, even when the owner has not configured a local UI password.
+// Requests without Origin remain available to local CLI/NUT administrators.
+static bool same_origin(httpd_req_t *req)
+{
+    size_t origin_len = httpd_req_get_hdr_value_len(req, "Origin");
+    if (origin_len == 0) return true;
+    size_t host_len = httpd_req_get_hdr_value_len(req, "Host");
+    if (origin_len >= 192 || host_len == 0 || host_len >= 160) return false;
+    char origin[192], host[160], expected[192];
+    if (httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) != ESP_OK ||
+        httpd_req_get_hdr_value_str(req, "Host", host, sizeof(host)) != ESP_OK) return false;
+    snprintf(expected, sizeof(expected), "http://%s", host);
+    return strcmp(origin, expected) == 0;
+}
+
+static bool check_write_origin(httpd_req_t *req, bool allow_unpaired)
+{
+    if (same_origin(req)) return true;
+    app_cfg_t cfg;
+    app_cfg_get(&cfg);
+    if (allow_unpaired && cfg.server_token[0] == '\0') return true;
+    httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "cross-origin write denied");
+    return false;
+}
+
 static esp_err_t send_json(httpd_req_t *req, cJSON *root)
 {
     char *out = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     if (!out) return httpd_resp_send_500(req);
     httpd_resp_set_type(req, "application/json");
-    set_cors(req);
     esp_err_t err = httpd_resp_sendstr(req, out);
     free(out);
     return err;
@@ -107,6 +132,12 @@ static esp_err_t send_json(httpd_req_t *req, cJSON *root)
 
 static esp_err_t options_handler(httpd_req_t *req)
 {
+    app_cfg_t cfg;
+    app_cfg_get(&cfg);
+    if (!same_origin(req) && cfg.server_token[0] != '\0') {
+        httpd_resp_send_err(req, HTTPD_403_FORBIDDEN, "cross-origin write denied");
+        return ESP_OK;
+    }
     set_cors(req);
     httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, OPTIONS");
     httpd_resp_set_hdr(req, "Access-Control-Allow-Headers",
@@ -240,6 +271,8 @@ static esp_err_t config_get_handler(httpd_req_t *req)
 static esp_err_t config_post_handler(httpd_req_t *req)
 {
     if (!check_auth(req)) return ESP_OK;
+    bool cross_origin = !same_origin(req);
+    if (!check_write_origin(req, true)) return ESP_OK;
 
     int total = req->content_len;
     if (total <= 0 || total > 4096) {
@@ -278,6 +311,7 @@ static esp_err_t config_post_handler(httpd_req_t *req)
     cJSON *resp = cJSON_CreateObject();
     cJSON_AddBoolToObject(resp, "ok", true);
     cJSON_AddBoolToObject(resp, "wifi_applying", ch.wifi);
+    if (cross_origin) set_cors(req); // first-time fleet pairing only
     esp_err_t send_err = send_json(req, resp);
 
     if (ch.wifi) schedule_wifi_apply();
@@ -347,6 +381,7 @@ static esp_err_t ups_descriptor_handler(httpd_req_t *req)
 static esp_err_t ups_test_handler(httpd_req_t *req)
 {
     if (!check_auth(req)) return ESP_OK;
+    if (!check_write_origin(req, false)) return ESP_OK;
     char body[64] = {0};
     int r = httpd_req_recv(req, body, sizeof(body) - 1);
     bool deep = r > 0 && strstr(body, "\"deep\":true") != NULL;
@@ -363,6 +398,7 @@ static esp_err_t ups_test_handler(httpd_req_t *req)
 static esp_err_t ups_beeper_handler(httpd_req_t *req)
 {
     if (!check_auth(req)) return ESP_OK;
+    if (!check_write_origin(req, false)) return ESP_OK;
     char body[64] = {0};
     int r = httpd_req_recv(req, body, sizeof(body) - 1);
     bool enable = r > 0 && strstr(body, "\"enable\":true") != NULL;
@@ -379,6 +415,7 @@ static esp_err_t ups_beeper_handler(httpd_req_t *req)
 static esp_err_t reboot_handler(httpd_req_t *req)
 {
     if (!check_auth(req)) return ESP_OK;
+    if (!check_write_origin(req, false)) return ESP_OK;
     httpd_resp_sendstr(req, "{\"ok\":true}");
     schedule_reboot();
     return ESP_OK;
@@ -387,6 +424,7 @@ static esp_err_t reboot_handler(httpd_req_t *req)
 static esp_err_t factory_reset_handler(httpd_req_t *req)
 {
     if (!check_auth(req)) return ESP_OK;
+    if (!check_write_origin(req, false)) return ESP_OK;
     app_cfg_reset();
     httpd_resp_sendstr(req, "{\"ok\":true}");
     schedule_reboot();

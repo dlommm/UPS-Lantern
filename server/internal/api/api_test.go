@@ -266,3 +266,17 @@ func TestCheckinSnapshotPopulatesCurrentValues(t *testing.T) {
 		t.Fatalf("snapshot missing from device response: %+v", devices)
 	}
 }
+
+func TestStatusReportsAdminAuthentication(t *testing.T) {
+	srv, _, _ := testServer(t)
+	req := httptest.NewRequest("GET", "/api/v1/admin/status", nil)
+	w := httptest.NewRecorder()
+	srv.Mux.ServeHTTP(w, req)
+	var status map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &status); err != nil {
+		t.Fatal(err)
+	}
+	if status["admin_auth"] != false {
+		t.Fatalf("unexpected admin auth status: %v", status)
+	}
+}

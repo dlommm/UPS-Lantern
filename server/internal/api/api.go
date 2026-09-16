@@ -465,6 +465,7 @@ func (s *Server) handleServerStatus(w http.ResponseWriter, r *http.Request) {
 		"uptime_s":   int64(time.Since(s.StartedAt).Seconds()),
 		"vm_ok":      s.VM.Healthy(),
 		"mqtt_watch": s.Live != nil,
+		"admin_auth": s.AdminPass != "",
 	})
 }
 

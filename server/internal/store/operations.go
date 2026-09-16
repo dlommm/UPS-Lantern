@@ -145,6 +145,7 @@ func (s *Store) Enroll(id, token string) (string, error) {
 	// device recover from a lost response without storing plaintext credentials.
 	usingJoinToken := subtle.ConstantTimeCompare([]byte(s.joinToken), []byte(token)) == 1
 	var issued string
+	changed := false
 	if c == nil || (!c.Confirmed && usingJoinToken) {
 		tok, err := randomID()
 		if err != nil {
@@ -153,18 +154,26 @@ func (s *Store) Enroll(id, token string) (string, error) {
 		c = &credential{Hash: tokenHash(tok)}
 		s.Operations.Credentials[id] = c
 		issued = tok
+		changed = true
 	}
-	if subtle.ConstantTimeCompare([]byte(c.Hash), []byte(tokenHash(token))) == 1 {
+	if !c.Confirmed && subtle.ConstantTimeCompare([]byte(c.Hash), []byte(tokenHash(token))) == 1 {
 		c.Confirmed = true
+		changed = true
 	}
 	if d := s.Devices[id]; d != nil {
-		d.CredentialState = "pending"
+		state := "pending"
 		if c.Confirmed {
-			d.CredentialState = "enrolled"
+			state = "enrolled"
+		}
+		if d.CredentialState != state {
+			d.CredentialState = state
+			changed = true
 		}
 	}
-	if err := s.persist(); err != nil {
-		return "", err
+	if changed {
+		if err := s.persist(); err != nil {
+			return "", err
+		}
 	}
 	return issued, nil
 }
@@ -186,10 +195,18 @@ func (s *Store) AcknowledgeConfig(id string, rev uint32, errMsg string) error {
 	if d == nil {
 		return errors.New("unknown device")
 	}
-	if rev <= d.ConfigRev {
+	changed := false
+	if rev <= d.ConfigRev && d.AppliedConfigRev != rev {
 		d.AppliedConfigRev = rev
+		changed = true
 	}
-	d.ConfigError = errMsg
+	if d.ConfigError != errMsg {
+		d.ConfigError = errMsg
+		changed = true
+	}
+	if !changed {
+		return nil
+	}
 	return s.persist()
 }
 func (s *Store) QueueCommand(id, kind string, args map[string]any) (*Command, error) {
@@ -246,21 +263,25 @@ func (s *Store) QueueCommand(id, kind string, args map[string]any) (*Command, er
 	cp := *c
 	return &cp, nil
 }
-func (s *Store) expireCommandsLocked(id string) {
+func (s *Store) expireCommandsLocked(id string) bool {
 	now := time.Now().UTC()
+	changed := false
 	for _, c := range s.Operations.Commands[id] {
 		if (c.Status == "queued" || c.Status == "delivered") && now.After(c.ExpiresAt) {
 			c.Status = "expired"
 			c.Error = "device did not complete command before deadline"
 			c.CompletedAt = &now
+			changed = true
 		}
 	}
+	return changed
 }
 func (s *Store) Commands(id string) []Command {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.expireCommandsLocked(id)
-	_ = s.persist()
+	if s.expireCommandsLocked(id) {
+		_ = s.persist()
+	}
 	out := []Command{}
 	for _, c := range s.Operations.Commands[id] {
 		cp := *c
@@ -273,7 +294,7 @@ func (s *Store) Commands(id string) []Command {
 func (s *Store) ExchangeCommands(id string, results []CommandResult) ([]Command, []string, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	s.expireCommandsLocked(id)
+	changed := s.expireCommandsLocked(id)
 	acks := []string{}
 	for _, res := range results {
 		if res.Status != "succeeded" && res.Status != "failed" {
@@ -289,6 +310,7 @@ func (s *Store) ExchangeCommands(id string, results []CommandResult) ([]Command,
 				c.Error = res.Error
 				c.Result = cloneMap(res.Result)
 				c.CompletedAt = &now
+				changed = true
 			}
 			if c.Status != "queued" {
 				acks = append(acks, res.ID)
@@ -300,9 +322,13 @@ func (s *Store) ExchangeCommands(id string, results []CommandResult) ([]Command,
 	for _, c := range s.Operations.Commands[id] {
 		if c.Status == "queued" || c.Status == "delivered" {
 			now := time.Now().UTC()
-			c.Status = "delivered"
+			if c.Status != "delivered" {
+				c.Status = "delivered"
+				changed = true
+			}
 			if c.DeliveredAt == nil {
 				c.DeliveredAt = &now
+				changed = true
 			}
 			cp := *c
 			cp.Args = cloneMap(c.Args)
@@ -310,7 +336,10 @@ func (s *Store) ExchangeCommands(id string, results []CommandResult) ([]Command,
 			break
 		}
 	}
-	return out, acks, s.persist()
+	if changed {
+		return out, acks, s.persist()
+	}
+	return out, acks, nil
 }
 func (s *Store) StartRollout(version string, canaries []string) error {
 	s.mu.Lock()
@@ -504,9 +533,15 @@ func (s *Store) ProcessSamples(id string, samples map[string][]Sample) error {
 	if len(s.Operations.Incidents) > 1000 {
 		s.Operations.Incidents = s.Operations.Incidents[len(s.Operations.Incidents)-1000:]
 	}
-	err := s.persist()
-	if err == nil {
-		err = s.persistEvents()
+	var err error
+	// Ordinary latest-value changes are persisted by the next 15-second
+	// check-in. Transitions are durable immediately because they drive incident
+	// history and alerts.
+	if len(emitted) > 0 {
+		err = s.persist()
+		if err == nil {
+			err = s.persistEvents()
+		}
 	}
 	hook := s.EventHook
 	s.mu.Unlock()

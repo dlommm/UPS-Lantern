@@ -65,6 +65,9 @@ func main() {
 	}
 
 	srv := api.New(st, vmc, live, dataDir, os.Getenv("UPSMOND_ADMIN_PASS"), web.FS())
+	if srv.AdminPass == "" {
+		log.Printf("WARNING: UPSMOND_ADMIN_PASS is empty; admin API and join token are unauthenticated")
+	}
 	srv.LogDump = logRing.Dump
 	srv.Version = version
 

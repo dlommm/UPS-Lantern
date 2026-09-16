@@ -69,6 +69,11 @@ Health report time is tracked separately from
 last-seen time so telemetry uploads cannot make an old diagnostic snapshot look
 fresh.
 
+The device-local HTTP API accepts browser writes only from its own origin after
+fleet pairing. First-time `/api/v1/config` pairing remains cross-origin capable
+while no server token is installed. Configure a local UI password for direct
+access control in addition to this browser-origin protection.
+
 Response JSON (all fields optional):
 
 ```json

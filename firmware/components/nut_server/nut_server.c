@@ -6,6 +6,7 @@
 
 #include <string.h>
 #include <stdio.h>
+#include <stdlib.h>
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -29,15 +30,26 @@ typedef struct {
     char value[64];
 } nut_var_t;
 
-// Build the NUT variable set from current state. Returns count.
-static int build_vars(nut_var_t *vars, int cap)
-{
-    ups_field_state_t st[UPS_F_MAX];
-    ups_core_get_state(st);
-    ups_info_t info;
-    ups_core_get_info(&info);
+// Keep the command working set off the FreeRTOS task stack.  app_cfg_t plus a
+// complete NUT variable list and UPS state can exceed the 8 KB client stack
+// when nested through handle_command() -> build_vars().
+typedef struct {
     app_cfg_t cfg;
-    app_cfg_get(&cfg);
+    ups_field_state_t states[UPS_F_MAX];
+    ups_info_t info;
+    nut_var_t vars[32];
+    char response[192];
+} nut_workspace_t;
+
+// Build the NUT variable set from current state. Returns count.
+static int build_vars(nut_workspace_t *work)
+{
+    nut_var_t *vars = work->vars;
+    const int cap = sizeof(work->vars) / sizeof(work->vars[0]);
+    ups_field_state_t *st = work->states;
+    ups_info_t *info = &work->info;
+    ups_core_get_state(st);
+    ups_core_get_info(info);
 
     int n = 0;
 #define ADD(nm, fmt, ...) do { \
@@ -63,10 +75,10 @@ static int build_vars(nut_var_t *vars, int cap)
         strlcat(status, " RB", sizeof(status));
     ADD("ups.status", "%s", status);
 
-    ADD("ups.mfr", "%s", info.attached ? (info.manufacturer[0] ? info.manufacturer
-                                                               : info.vendor) : "Unknown");
-    ADD("ups.model", "%s", info.attached ? info.product : "Not attached");
-    if (info.serial[0]) ADD("ups.serial", "%s", info.serial);
+    ADD("ups.mfr", "%s", info->attached ? (info->manufacturer[0] ? info->manufacturer
+                                                                 : info->vendor) : "Unknown");
+    ADD("ups.model", "%s", info->attached ? info->product : "Not attached");
+    if (info->serial[0]) ADD("ups.serial", "%s", info->serial);
     ADD("device.type", "ups");
     ADD("driver.name", "esp32-ups-mon");
     ADD("driver.version", "%s", esp_app_get_description()->version);
@@ -108,44 +120,43 @@ static void send_line(int sock, const char *line)
 typedef struct { bool logged_in; char user[33]; char pass[65]; } nut_session_t;
 static volatile unsigned s_clients;
 
-static void handle_command(int sock, char *line, nut_session_t *session)
+static void handle_command(int sock, char *line, nut_session_t *session,
+                           nut_workspace_t *work)
 {
-    char buf[192];
-    app_cfg_t auth; app_cfg_get(&auth);
+    char *buf = work->response;
+    app_cfg_t *auth = &work->cfg;
+    app_cfg_get(auth);
     if (strncasecmp(line,"USERNAME ",9)==0) {
         strlcpy(session->user,line+9,sizeof(session->user)); send_line(sock,"OK"); return;
     }
     if (strncasecmp(line,"PASSWORD ",9)==0) {
         strlcpy(session->pass,line+9,sizeof(session->pass)); send_line(sock,"OK"); return;
     }
-    bool authorized = !auth.nut_pass[0] || (strcmp(auth.nut_user,session->user)==0 && strcmp(auth.nut_pass,session->pass)==0);
+    bool authorized = !auth->nut_pass[0] || (strcmp(auth->nut_user,session->user)==0 && strcmp(auth->nut_pass,session->pass)==0);
     if (!authorized && strcasecmp(line,"VER")!=0 && strcasecmp(line,"LIST UPS")!=0) {
         send_line(sock,"ERR ACCESS-DENIED"); return;
     }
     bool vars_request = strcasecmp(line,"LIST VAR " UPS_NAME)==0 || strncasecmp(line,"GET VAR " UPS_NAME " ",sizeof("GET VAR " UPS_NAME " ")-1)==0;
     if (vars_request) {
-        ups_info_t info; ups_core_get_info(&info);
-        ups_field_state_t states[UPS_F_MAX]; ups_core_get_state(states);
-        if (!info.attached) { send_line(sock,"ERR DRIVER-NOT-CONNECTED"); return; }
-        if (ups_core_stale() || !states[UPS_F_AC_PRESENT].seen || esp_timer_get_time()-states[UPS_F_AC_PRESENT].read_us>30000000) { send_line(sock,"ERR DATA-STALE"); return; }
+        ups_core_get_info(&work->info);
+        ups_core_get_state(work->states);
+        if (!work->info.attached) { send_line(sock,"ERR DRIVER-NOT-CONNECTED"); return; }
+        if (ups_core_stale() || !work->states[UPS_F_AC_PRESENT].seen || esp_timer_get_time()-work->states[UPS_F_AC_PRESENT].read_us>30000000) { send_line(sock,"ERR DATA-STALE"); return; }
     }
 
     if (strcasecmp(line, "LIST UPS") == 0) {
-        app_cfg_t cfg;
-        app_cfg_get(&cfg);
         send_line(sock, "BEGIN LIST UPS");
-        snprintf(buf, sizeof(buf), "UPS %s \"%s\"", UPS_NAME, cfg.device_name);
+        snprintf(buf, sizeof(work->response), "UPS %s \"%s\"", UPS_NAME, auth->device_name);
         send_line(sock, buf);
         send_line(sock, "END LIST UPS");
         return;
     }
     if (strcasecmp(line, "LIST VAR " UPS_NAME) == 0) {
-        nut_var_t vars[32];
-        int n = build_vars(vars, 32);
+        int n = build_vars(work);
         send_line(sock, "BEGIN LIST VAR " UPS_NAME);
         for (int i = 0; i < n; i++) {
-            snprintf(buf, sizeof(buf), "VAR " UPS_NAME " %s \"%s\"",
-                     vars[i].name, vars[i].value);
+            snprintf(buf, sizeof(work->response), "VAR " UPS_NAME " %s \"%s\"",
+                     work->vars[i].name, work->vars[i].value);
             send_line(sock, buf);
         }
         send_line(sock, "END LIST VAR " UPS_NAME);
@@ -153,12 +164,11 @@ static void handle_command(int sock, char *line, nut_session_t *session)
     }
     if (strncasecmp(line, "GET VAR " UPS_NAME " ", sizeof("GET VAR " UPS_NAME " ") - 1) == 0) {
         const char *want = strrchr(line, ' ') + 1;
-        nut_var_t vars[32];
-        int n = build_vars(vars, 32);
+        int n = build_vars(work);
         for (int i = 0; i < n; i++) {
-            if (strcmp(vars[i].name, want) == 0) {
-                snprintf(buf, sizeof(buf), "VAR " UPS_NAME " %s \"%s\"",
-                         vars[i].name, vars[i].value);
+            if (strcmp(work->vars[i].name, want) == 0) {
+                snprintf(buf, sizeof(work->response), "VAR " UPS_NAME " %s \"%s\"",
+                         work->vars[i].name, work->vars[i].value);
                 send_line(sock, buf);
                 return;
             }
@@ -167,9 +177,7 @@ static void handle_command(int sock, char *line, nut_session_t *session)
         return;
     }
     if (strncasecmp(line, "GET UPSDESC ", 12) == 0) {
-        app_cfg_t cfg;
-        app_cfg_get(&cfg);
-        snprintf(buf, sizeof(buf), "UPSDESC " UPS_NAME " \"%s\"", cfg.device_name);
+        snprintf(buf, sizeof(work->response), "UPSDESC " UPS_NAME " \"%s\"", auth->device_name);
         send_line(sock, buf);
         return;
     }
@@ -192,7 +200,7 @@ static void handle_command(int sock, char *line, nut_session_t *session)
         return;
     }
     if (strcasecmp(line, "VER") == 0) {
-        snprintf(buf, sizeof(buf), "esp32-ups-mon %s (NUT compatible)",
+        snprintf(buf, sizeof(work->response), "esp32-ups-mon %s (NUT compatible)",
                  esp_app_get_description()->version);
         send_line(sock, buf);
         return;
@@ -211,6 +219,13 @@ static void client_task(void *arg)
     size_t pos = 0;
     nut_session_t session = {0};
     bool overflow = false;
+    nut_workspace_t *work = calloc(1, sizeof(*work));
+    if (!work) {
+        close(sock);
+        __atomic_sub_fetch(&s_clients, 1, __ATOMIC_SEQ_CST);
+        vTaskDelete(NULL);
+        return;
+    }
 
     struct timeval tv = {.tv_sec = 120};
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
@@ -226,7 +241,11 @@ static void client_task(void *arg)
             // Strip trailing CR
             if (pos > 0 && line[pos - 1] == '\r') line[pos - 1] = '\0';
             if (overflow) send_line(sock,"ERR INVALID-ARGUMENT");
-            else if (line[0]) handle_command(sock, line, &session);
+            else if (line[0]) {
+                bool logout = strcasecmp(line, "LOGOUT") == 0;
+                handle_command(sock, line, &session, work);
+                if (logout) break;
+            }
             overflow = false;
             pos = 0;
         } else if (pos < NUT_LINE_MAX - 1) {
@@ -234,6 +253,7 @@ static void client_task(void *arg)
             else line[pos++] = c;
         } else { overflow = true; }
     }
+    free(work);
     close(sock);
     __atomic_sub_fetch(&s_clients, 1, __ATOMIC_SEQ_CST);
     vTaskDelete(NULL);
@@ -274,9 +294,8 @@ static void server_task(void *arg)
             close(sock);
             continue;
         }
-        // 8 KB: handle_command puts ~3.3 KB of locals on the stack (vars[32]
-        // alone is 3 KB) before build_vars adds its own frame — 4 KB overflowed
-        // on every real upsmon poll (fleet coredumps 2026-08-31).
+        // The bulky per-client workspace is heap allocated; retain 8 KB here
+        // for lwIP call depth and protocol headroom.
         __atomic_add_fetch(&s_clients, 1, __ATOMIC_SEQ_CST);
         if (xTaskCreate(client_task, "nut_client", 8192, (void *)(intptr_t)sock,
                         5, NULL) != pdPASS) {

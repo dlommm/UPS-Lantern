@@ -153,7 +153,7 @@ function updateChrome() {
   const s = state.server;
   $('sideFoot').innerHTML = s ? `VictoriaMetrics · ${s.vm_ok ? 'ok' : '<span class="warn-text">unreachable</span>'}<br>
     MQTT watch · ${s.mqtt_watch ? 'connected' : 'not configured'}<br>
-    Uptime ${fmtUptime(s.uptime_s)}` : '';
+    Uptime ${fmtUptime(s.uptime_s)}${s.admin_auth === false ? '<br><span class="warn-text">Admin API has no password</span>' : ''}` : '';
 }
 
 /* ---------- router ---------- */

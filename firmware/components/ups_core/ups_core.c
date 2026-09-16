@@ -343,12 +343,12 @@ static uint32_t history_hash(const void *data, size_t len)
 }
 static void history_restore(void)
 {
+    app_cfg_t cfg; app_cfg_get(&cfg);
+    if (!cfg.spill_to_flash) return;
     esp_vfs_spiffs_conf_t conf = {.base_path="/history", .partition_label="storage", .max_files=3, .format_if_mount_failed=false};
     esp_err_t err = esp_vfs_spiffs_register(&conf);
     if (err != ESP_OK) return; // never erase existing storage automatically
     s_flash_ready = true;
-    app_cfg_t cfg; app_cfg_get(&cfg);
-    if (!cfg.spill_to_flash) return;
     ups_record_t *buf = heap_caps_malloc(HISTORY_MAX * sizeof(*buf), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (!buf) return;
     for (int slot=0; slot<2; slot++) {
