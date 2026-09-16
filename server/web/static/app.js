@@ -44,11 +44,12 @@ const mb = v => v == null ? '–' : Math.round(v / 104857.6) / 10 + ' MB';
 const r1 = v => Math.round(v * 10) / 10;
 
 const name = d => d.name || d.id;
-const live = (d, f) => d.live && d.live[f] !== undefined ? d.live[f] : null;
+const live = (d, f) => Reliability.freshness(d) === 'fresh' && d.live && d.live[f] !== undefined ? d.live[f] : null;
 // online / onbatt / offline
 function statusOf(d) {
-  if (!d.online) return 'offline';
-  return live(d, 'ac_present') === 0 ? 'onbatt' : 'online';
+  const health = Reliability.freshness(d);
+  if (health !== 'fresh') return health;
+  return live(d, 'ac_present') === 0 ? 'onbatt' : live(d, 'ac_present') === 1 ? 'online' : 'unknown';
 }
 
 function sparkSVG(ys, w, h, color, sw = 1.3, fluid = false) {
@@ -318,7 +319,7 @@ function paintFleet() {
     const dot = st === 'online' ? 'dot-ok' : st === 'onbatt' ? 'dot-warn' : 'dot-bad';
     const stTxt = st === 'online' ? '<span style="font-size:11px;color:var(--ok)">online</span>'
       : st === 'onbatt' ? '<span style="font-size:11px;color:var(--warn-text)">on battery</span>'
-      : '<span style="font-size:11px;color:var(--bad-text)">offline</span>';
+      : `<span style="font-size:11px;color:var(--bad-text)">${esc(st)}</span>`;
     const spark = state.sparks[d.id]?.ys?.length
       ? sparkSVG(state.sparks[d.id].ys, 76, 18, st === 'onbatt' ? 'oklch(0.78 0.1 80)' : '#968ae0')
       : '';
@@ -386,272 +387,89 @@ async function refreshEnergyToday() {
    Device detail (mockup 2a)
    ================================================================ */
 
+function downloadJSON(value, filename) {
+  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], {type:'application/json'}));
+  const a = document.createElement('a'); a.href=url; a.download=filename; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 async function renderDevice() {
-  const id = state.deviceId;
-  const c = $('content');
-  c.innerHTML = '<div class="page-sub">Loading…</div>';
+  const id = state.deviceId, path = 'devices/' + encodeURIComponent(id);
   let info;
-  try { info = await api('devices/' + encodeURIComponent(id)); }
-  catch (e) { c.innerHTML = '<div class="page-sub">Device not found.</div>'; return; }
+  try { info = await api(path); } catch (_) { $('content').textContent='Device unavailable.'; return; }
   const d = info.device;
-
-  c.innerHTML = `
-  <div style="display:flex;align-items:center;gap:12px;margin-bottom:4px;flex-wrap:wrap">
-    <a href="#/fleet" style="font-size:12px;color:var(--dim)">Fleet /</a>
-    <span class="page-title">${esc(name(d))}</span>
-    <span id="devTag"></span>
-    <div style="margin-left:auto;display:flex;gap:8px;flex-wrap:wrap">
-      <a class="btn btn-secondary" href="http://${esc(d.ip)}/" target="_blank">Open device UI ↗</a>
-      <button class="btn btn-secondary" id="devTest">Run self-test</button>
-      <button class="btn btn-secondary" id="devBeeper">Beeper: –</button>
-      <button class="btn btn-danger-ghost" id="devDelete">Remove</button>
-    </div>
-  </div>
-  <div style="font-size:11.5px;color:var(--dim);margin-bottom:16px">
-    ${esc((d.ups?.vendor ? d.ups.vendor + ' ' : '') + (d.ups?.product || 'no UPS detected'))} ·
-    ${esc(d.id)} · ${esc(d.ip)} · joined ${new Date(d.created_at).toISOString().slice(0, 10)}
-  </div>
-  <div class="card" style="margin-bottom:12px">
-    <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:12px">
-      <span class="card-title">UPS measurements</span><span class="hint" id="measAge">live</span></div>
-    <div class="stat-grid" id="measGrid" style="grid-template-columns:repeat(6,1fr)"></div>
-  </div>
-  <div class="card" style="margin-bottom:16px">
-    <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:12px">
-      <span class="card-title">Device health</span><span class="hint">${esc(d.id)}</span></div>
-    <div class="stat-grid" id="healthGrid" style="grid-template-columns:repeat(6,1fr)"></div>
-  </div>
-  <div style="display:flex;gap:4px;margin-bottom:10px;align-items:center" id="detRanges"></div>
-  <div class="grid-2" id="detCharts" style="margin-bottom:16px"></div>
-  <div class="grid-2" style="margin-bottom:16px">
-    <div class="card">
-      <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:8px">
-        <span class="card-title">Battery health</span>
-        <span class="hint">from runtime trend at full charge</span></div>
-      <div id="battHealth" class="hint">collecting data…</div>
-    </div>
-    <div class="card">
-      <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:10px">
-        <span class="card-title">NUT clients</span><span class="hint">TCP 3493 on the device</span>
-        <span class="tag tag-neutral" style="margin-left:auto" id="nutTag"></span></div>
-      <div id="nutBox" class="hint">–</div>
-    </div>
-  </div>
-  <div class="card">
-    <div class="card-title" style="margin-bottom:10px">Configuration</div>
-    <div class="grid-4" style="gap:10px">
-      <div class="field"><label>Name</label><input class="input" id="cfName" value="${esc(d.name || '')}"></div>
-      <div class="field"><label>Group</label><input class="input" id="cfGroup" value="${esc(d.group || '')}"></div>
-      <div class="field"><label>Profile</label><input class="input" id="cfProfile" value="${esc(d.profile || '')}"></div>
-      <div class="field"><label>Pin firmware (empty = rollout)</label><input class="input" id="cfTarget" value="${esc(d.target_fw || '')}" placeholder="follows rollout"></div>
-    </div>
-    <div class="field" style="margin-top:10px"><label>Per-device overrides (JSON)</label>
-      <textarea class="input" id="cfOverrides">${esc(JSON.stringify(d.overrides || {}, null, 2))}</textarea></div>
-    <div style="display:flex;align-items:center;gap:10px;margin-top:10px;flex-wrap:wrap">
-      <button class="btn btn-primary" id="cfPush">Push config</button>
-      <span style="font-size:11px;color:var(--dim)">Effective rev ${info.config_rev} · applied on next check-in (≤60 s)
-        · <span class="mono" style="font-size:10px">${esc(JSON.stringify(info.effective_config || {}))}</span></span>
-    </div>
-  </div>`;
-
-  // ---- header controls ----
-  const devCtl = async (path, body, label) => {
+  $('content').innerHTML = `
+    <div class="page-head"><a href="#/fleet">Fleet /</a><span class="page-title">${esc(name(d))}</span><span id="devTag"></span></div>
+    <p class="hint">${esc(d.ups?.vendor || '')} ${esc(d.ups?.product || '')} · ${esc(id)}</p>
+    <div class="action-row"><button class="btn btn-secondary" id="devTest">Run self-test</button><button class="btn btn-secondary" id="beepOn">Enable beeper</button><button class="btn btn-secondary" id="beepOff">Silence beeper</button><button class="btn btn-secondary" id="devDiag">Refresh diagnostics</button><a class="btn btn-secondary" href="/api/v1/admin/${path}/support" download>Download redacted support bundle</a></div>
+    <div class="card"><div class="card-title">Component health</div><p id="measAge" class="hint" role="status"></p><div class="stat-grid" id="healthGrid"></div></div>
+    <div class="card"><div class="card-title">UPS measurements</div><div class="stat-grid" id="measGrid"></div></div>
+    <div class="card"><div class="card-title">NUT server</div><p id="nutBox" class="hint"></p></div>
+    <div class="card"><div class="card-title">Device commands</div><div id="commandList" aria-live="polite" class="hint">Loading…</div></div>
+    <div class="chip-row" id="detRanges" aria-label="Chart time range"></div>
+    <div class="grid-2" id="detCharts"></div>
+    <div class="card"><div class="card-title">Battery health</div><p class="hint">Full-charge runtime compared within a 10 W load band. Runtime is an estimate; this does not measure battery capacity.</p><div id="battHealth">Loading…</div><div class="action-row"><label>Battery installation / replacement date<input class="input" id="batteryDate" type="date" value="${esc((d.battery_installed_at || '').slice(0,10))}"></label><label>Maintenance note<input class="input" id="batteryNote" maxlength="500"></label><button class="btn btn-secondary" id="batterySave">Record replacement</button></div><div id="batteryHistory" class="hint"></div></div>
+    <div class="card"><div class="card-title">Configuration</div><div class="grid-4">
+    <label>Name<input class="input" id="cfName" value="${esc(d.name || '')}"></label><label>Group<input class="input" id="cfGroup" value="${esc(d.group || '')}"></label><label>Profile<input class="input" id="cfProfile" value="${esc(d.profile || '')}"></label><label>Firmware pin<input class="input" id="cfTarget" value="${esc(d.target_fw || '')}"></label></div>
+    <label>Overrides (JSON)<textarea class="input" id="cfOverrides">${esc(JSON.stringify(d.overrides || {},null,2))}</textarea></label>
+    <div class="action-row"><button class="btn btn-secondary" id="cfPreview">Preview changes</button><button class="btn btn-primary" id="cfPush" disabled>Apply reviewed changes</button></div><div id="configPreview"></div><p id="configAck" role="status" class="hint"></p></div>
+    <div class="card"><div class="card-title">Device identity</div><p id="credentialState" class="hint"></p><div class="action-row"><button class="btn btn-danger-ghost" id="credentialRevoke">Revoke credential</button><button class="btn btn-secondary" id="credentialEnroll">Allow re-enrollment</button><button class="btn btn-danger-ghost" id="devDelete">Remove device</button></div></div>`;
+  const cell = (label, value) => `<div class="stat"><div class="v">${esc(value ?? '–')}</div><div class="k">${esc(label)}</div></div>`;
+  async function refresh() {
     try {
-      const r = await fetch(`http://${d.ip}/api/v1/ups/${path}`,
-        { method: 'POST', body: JSON.stringify(body) });
-      toast(r.ok ? label : 'Failed (HTTP ' + r.status + ')');
-    } catch (e) { toast('Device unreachable from this browser'); }
-  };
-  $('devTest').onclick = () => confirm('Run a quick battery self-test?') &&
-    devCtl('test', {}, 'Self-test started');
-  let beeper = null;
-  $('devBeeper').onclick = () => {
-    if (beeper == null) return;
-    devCtl('beeper', { enable: beeper !== 1 }, 'Beeper ' + (beeper !== 1 ? 'enabled' : 'disabled'));
-  };
-  $('devDelete').onclick = async () => {
-    if (!confirm(`Remove ${name(d)} from the fleet? (It re-registers if it checks in again.)`)) return;
-    await api('devices/' + encodeURIComponent(id), { method: 'DELETE' });
-    navigate('fleet');
-  };
-  $('cfPush').onclick = async () => {
-    let overrides;
-    try { overrides = JSON.parse($('cfOverrides').value || '{}'); }
-    catch (e) { return toast('Overrides JSON is invalid'); }
-    try {
-      await api('devices/' + encodeURIComponent(id) + '/config', {
-        method: 'POST',
-        body: JSON.stringify({
-          name: $('cfName').value, group: $('cfGroup').value,
-          profile: $('cfProfile').value, overrides, target_fw: $('cfTarget').value,
-        }),
-      });
-      toast('Config pushed — device applies it within a minute');
-    } catch (e) { toast('Save failed'); }
-  };
-
-  // ---- measurements: direct device status (rich) with fleet-live fallback ----
-  let lastStatusAt = 0;
-  async function pollStatus() {
-    let s = null;
-    try {
-      s = await fetch(`http://${d.ip}/api/v1/status`, { signal: AbortSignal.timeout(1800) })
-        .then(r => r.ok ? r.json() : null);
-    } catch (e) { /* cross-network: fall back to server live values */ }
-    if (s) lastStatusAt = Date.now();
-    paintMeasurements(s);
-    if ($('measAge')) {
-      $('measAge').textContent = lastStatusAt
-        ? 'live · updated ' + r1((Date.now() - lastStatusAt) / 1000) + ' s ago'
-        : 'via server (device not reachable from this browser)';
-    }
+      await loadDevices();
+      if (!$('healthGrid') || state.deviceId !== id) return;
+      info = await api(path);
+      if (!$('healthGrid') || state.deviceId !== id) return;
+      const row = state.devices.find(x=>x.id===id) || info.device, h = row.health || {}, fresh = Reliability.freshness(row);
+      $('devTag').innerHTML=`<span class="tag ${fresh==='fresh'?'tag-ok':'tag-warn'}">${esc(statusOf(row).toUpperCase())}</span>`;
+      $('measAge').textContent=`ESP32 check-in ${ago(row.last_seen)} ago · UPS data ${fresh} · successful USB read ${h.last_usb_read_age_s == null ? 'not reported' : fmtUptime(h.last_usb_read_age_s) + ' before check-in'}`;
+      $('healthGrid').innerHTML=[['ESP32',row.online?'reachable':'offline'],['UPS',fresh],['MQTT',h.mqtt_connected?'connected':'disconnected'],['History upload',h.upload_healthy===true?'healthy':h.upload_healthy===false?'waiting / failed':'unknown'],['Last upload age',h.last_upload_age_s==null?'unknown':fmtUptime(h.last_upload_age_s)],['Firmware',row.fw],['OTA',h.ota_state || 'not reported'],['Reset reason',h.reset_reason],['USB reconnects',h.usb_reconnects],['Buffer',`${h.buffered ?? '–'} / ${h.buffer_capacity ?? '–'}`],['Critical records dropped',h.critical_dropped],['Stack headroom',h.stack_min_bytes==null?'unknown':h.stack_min_bytes+' B'],['Free heap',kb(h.heap_free)],['Wi-Fi RSSI',h.rssi==null?'unknown':h.rssi+' dBm']].map(([l,v])=>cell(l,v)).join('');
+      $('measGrid').innerHTML=[['input_voltage','Input voltage','V'],['output_watts','Output power','W'],['load_percent','Load','%'],['battery_percent','Battery charge','%'],['runtime_seconds','Runtime','s'],['battery_voltage','Battery voltage','V']].map(([f,l,u])=>cell(l,live(row,f)==null?'Unavailable':r1(live(row,f))+' '+u)).join('');
+      const nutOn = info.effective_config?.nut_enabled;
+      $('nutBox').textContent = nutOn
+        ? `Serving read-only NUT on TCP 3493 at ${d.ip || 'the device LAN address'}. Configure your UPS monitor to use ${id}@${d.ip || 'device-ip'}; authentication ${info.effective_config?.nut_pass ? 'is enabled' : 'is not configured'}.`
+        : 'NUT is disabled. Enable it in the effective device configuration to let Unraid, Proxmox, or a NAS read UPS status.';
+      $('configAck').textContent=`Desired revision ${info.config_rev} · reported applied revision ${info.device.applied_config_rev ?? 'unknown'}${info.device.config_error ? ' · '+info.device.config_error : ''}`;
+      $('credentialState').textContent='Credential: '+(info.device.credential_state || 'legacy enrollment');
+      $('batteryHistory').textContent=(info.device.battery_replacements || []).map(x=>(x.installed_at || '')+' '+(x.note || '')).join(' · ');
+      const commands = await api(path+'/commands');
+      if ($('commandList') && state.deviceId===id) $('commandList').innerHTML=(commands || []).slice(-10).reverse().map(x=>`<div class="timeline-row"><span>${esc(x.kind)}</span><strong>${esc(x.state || x.status)}</strong><span>${esc(typeof x.result === 'object' ? JSON.stringify(x.result) : x.result || x.error || '')}</span></div>`).join('') || 'No commands queued.';
+    } catch(e) { if ($('measAge')) $('measAge').textContent='Server unavailable — displayed diagnostics may be stale.'; }
   }
-
-  function paintMeasurements(s) {
-    const dd = state.devices.find(x => x.id === id);
-    const v = s?.ups?.values || {};
-    const g = f => v[f] !== undefined ? v[f] : (dd ? live(dd, f) : null);
-    const ac = g('ac_present');
-    const discharging = g('discharging') === 1 || ac === 0;
-    const va = g('nominal_power_watts');
-    const w = g('output_watts');
-    if (s?.ups?.beeper !== undefined) {
-      beeper = s.ups.beeper;
-      $('devBeeper').textContent = 'Beeper: ' + (beeper === 1 ? 'on' : beeper === 0 ? 'off' : '–');
-    }
-    const cell = (val, label, warn) =>
-      `<div class="stat"><div class="v"${warn ? ' style="color:var(--warn-text)"' : ''}>${val}</div><div class="k">${label}</div></div>`;
-    const n = (f, unit, dp) => { const x = g(f); return x == null ? '–' : (dp ? r1(x) : Math.round(x)) + (unit || ''); };
-    const eTod = state.energyToday[id]?.wh;
-    $('measGrid').innerHTML = [
-      cell(n('input_voltage', ' V', 1), 'Input voltage' + (ac === 0 ? ' · utility lost' : ''), ac === 0),
-      cell(n('input_frequency', ' Hz', 1), 'Input frequency', ac === 0),
-      cell(n('output_voltage', ' V', 1), 'Output voltage'),
-      cell(n('output_frequency', ' Hz', 1), 'Output frequency'),
-      cell(n('load_percent', ' %'), 'Load'),
-      cell(n('output_watts', ' W'), 'Active power'),
-      cell(va != null ? Math.round(va) + ' VA' : '–', 'Rated power'),
-      cell(va && w != null ? r1(w / va) : '–', 'Load factor vs rated'),
-      cell(n('battery_percent', ' %') + (discharging ? ' ↓' : ''), 'Battery charge', discharging),
-      cell(g('runtime_seconds') != null ? fmtMin(g('runtime_seconds')) : '–', 'Runtime remaining', discharging),
-      cell(n('battery_voltage', ' V', 1), 'Battery voltage'),
-      cell(discharging ? 'discharging' : g('charging') === 1 ? 'charging' : g('battery_percent') != null ? 'resting' : '–', 'Battery status', discharging),
-      cell(ac == null ? '–' : ac ? 'yes' : 'no', 'AC present', ac === 0),
-      cell(beeper == null ? '–' : beeper === 1 ? 'enabled' : 'disabled', 'Beeper'),
-      cell(eTod != null ? r1(eTod / 1000) + ' kWh' : '–', 'Energy today'),
-      cell(g('energy_wh') != null ? r1(g('energy_wh') / 1000) + ' kWh' : '–', 'Energy since install'),
-      cell(n('temperature_c', ' °C'), 'Internal temp'),
-      cell(g('low_battery') === 1 ? 'LOW' : g('low_battery') === 0 ? 'ok' : '–', 'Low-battery flag', g('low_battery') === 1),
-    ].join('');
-
-    // device health card
-    const h = dd?.health || {};
-    const hs = s || {};
-    const txWarn = (h.tx_auto || hs.wifi?.tx_auto) && (hs.wifi?.tx_dbm ?? h.tx_dbm) < 20;
-    $('healthGrid').innerHTML = [
-      cell(esc(dd?.fw || '–'), 'Firmware'),
-      cell(fmtUptime(hs.uptime_s ?? h.uptime_s), 'Uptime'),
-      cell((hs.wifi?.rssi ?? h.rssi) ? (hs.wifi?.rssi ?? h.rssi) + ' dBm' : '–', 'WiFi signal'),
-      cell(((hs.wifi?.tx_dbm ?? h.tx_dbm) || '–') + ' dBm' + ((hs.wifi?.tx_auto ?? h.tx_auto) ? ' <span style="font-size:10px;font-weight:400">auto</span>' : ''), 'TX power' + (txWarn ? ' · reduced' : ''), txWarn),
-      cell(kb(hs.heap_free ?? h.heap_free), 'Free heap'),
-      cell(kb(hs.heap_min), 'Min free heap'),
-      cell(mb(hs.psram_free), 'Free PSRAM'),
-      cell(hs.server?.buffered_records ?? h.buffered ?? '–', 'Buffered records'),
-      cell(hs.server?.dropped_records ?? h.dropped ?? '–', 'Dropped records'),
-      cell(dd?.online ? 'ok' : 'missing', 'Server check-ins', dd && !dd.online),
-      cell((hs.server?.mqtt_connected ?? h.mqtt_connected) ? 'connected' : 'not connected', 'MQTT / HA'),
-      cell(info.effective_config?.hid_poll_ms ? info.effective_config.hid_poll_ms + ' ms' : '–', 'HID poll interval'),
-    ].join('');
-
-    // status tag + NUT card bits
-    const st = dd ? statusOf(dd) : 'offline';
-    $('devTag').innerHTML = st === 'onbatt'
-      ? `<span class="tag tag-warn">ON BATTERY${g('runtime_seconds') != null ? ' · ' + fmtMin(g('runtime_seconds')).toUpperCase() + ' LEFT' : ''}</span>`
-      : st === 'online' ? '<span class="tag tag-ok">ON LINE</span>' : '<span class="tag tag-bad">OFFLINE</span>';
-    const nutOn = info.effective_config?.nut_enabled;
-    $('nutTag').textContent = nutOn ? 'NUT SERVER ON' : 'NUT SERVER OFF';
-    $('nutBox').innerHTML = nutOn
-      ? 'Serving upsd on TCP 3493. Client connection details aren’t reported by the firmware yet — point Unraid / Proxmox / NAS upsmon at <span class="mono">' + esc(d.ip) + ':3493</span>.'
-      : 'NUT is disabled on this device. Enable it under the device’s Settings (or via profile) to let Unraid / Proxmox / NAS shut down through it.';
+  async function command(kind,args={}) {
+    try { await api(path+'/commands',{method:'POST',body:JSON.stringify({kind,args})}); toast('Command queued; waiting for device acknowledgment'); refresh(); } catch(e) { toast('Command could not be queued'); }
   }
-  pollStatus();
-  every(2000, pollStatus);
-  every(state.liveSecs ? state.liveSecs * 1000 : 15000, loadDevices);
-  if (!state.energyToday[id]) refreshEnergyToday();
-
-  // ---- range chips + charts ----
-  const RANGES = [['15m', 900], ['1h', 3600], ['6h', 21600], ['24h', 86400], ['7d', 604800]];
-  $('detRanges').innerHTML = RANGES.map(([l, s]) =>
-    `<button class="chip${s === state.detRange ? ' active' : ''}" data-s="${s}">${l}</button>`).join('') +
-    '<span class="hint-faint" style="margin-left:auto">µs-resolution · every value change recorded</span>';
-  $('detRanges').querySelectorAll('.chip').forEach(b => b.onclick = () => {
-    state.detRange = +b.dataset.s;
-    $('detRanges').querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x === b));
-    drawDetCharts();
-  });
-  const CHARTS = [
-    ['output_watts', 'Output power (W)'], ['input_voltage', 'Input voltage (V)'],
-    ['battery_percent', 'Battery (%)'], ['load_percent', 'Load (%)'],
-  ];
-  async function drawDetCharts() {
-    plots.forEach(p => p.destroy()); plots = [];
-    const holder = $('detCharts');
-    if (!holder) return;
-    holder.innerHTML = CHARTS.map(([m, l], i) =>
-      `<div class="chart-card"><div class="ct">${l}</div><div id="ch${i}"></div></div>`).join('');
-    const w = (holder.clientWidth - 12) / 2 - 28;
-    for (let i = 0; i < CHARTS.length; i++) {
-      const [metric] = CHARTS[i];
-      const s = await series(id, metric, state.detRange);
-      const el = $('ch' + i);
-      if (!el) return;
-      if (!s.xs.length) { el.innerHTML = '<div class="hint">no data for this range</div>'; continue; }
-      plots.push(new uPlot(uplotOpts(w, 110, metric === 'battery_percent' ? 'oklch(0.78 0.1 80)' : '#968ae0'),
-        [s.xs, s.ys], el));
-    }
+  $('devTest').onclick=()=>confirm('Run a UPS battery self-test?') && command('self_test',{deep:false});
+  $('beepOn').onclick=()=>command('beeper',{enable:true}); $('beepOff').onclick=()=>command('beeper',{enable:false}); $('devDiag').onclick=()=>command('diagnostics');
+  $('credentialRevoke').onclick=async()=>{ if(!confirm('Revoke this device credential? Monitoring stops until it is enrolled again.'))return; try{await api(path+'/credentials/revoke',{method:'POST'});refresh();}catch(e){toast('Revoke failed');} };
+  $('credentialEnroll').onclick=async()=>{try{await api(path+'/credentials/reset',{method:'POST'});toast('Re-enrollment allowed; re-pair the device using Add device');refresh();}catch(e){toast('Re-enrollment failed');}};
+  $('devDelete').onclick=async()=>{if(confirm('Remove this device from the registry?')){await api(path,{method:'DELETE'});navigate('fleet');}};
+  let reviewed=null;
+  const configBody=()=>({name:$('cfName').value,group:$('cfGroup').value,profile:$('cfProfile').value,target_fw:$('cfTarget').value,overrides:JSON.parse($('cfOverrides').value||'{}')});
+  ['cfName','cfGroup','cfProfile','cfTarget','cfOverrides'].forEach(k=>$(k).oninput=()=>{reviewed=null;$('cfPush').disabled=true;});
+  $('cfPreview').onclick=async()=>{try{const body=configBody(),p=await api(path+'/config/preview',{method:'POST',body:JSON.stringify(body)}); reviewed=JSON.stringify(body);$('configPreview').innerHTML='<p class="hint">'+(p.reboot_required?'A reboot is required for some changes.':'Changes apply at the next check-in.')+'</p>'+((p.changes||[]).map(x=>`<div class="config-diff"><strong>${esc(x.key)}</strong><span>${esc(JSON.stringify(x.before))} → ${esc(JSON.stringify(x.after))}${x.reboot_required?' · reboot required':''}</span></div>`).join('')||'<p>No effective setting changes.</p>');$('cfPush').disabled=false;}catch(e){toast('Cannot preview: check the configuration values');}};
+  $('cfPush').onclick=async()=>{try{if(reviewed!==JSON.stringify(configBody()))return;await api(path+'/config',{method:'POST',body:reviewed});reviewed=null;$('cfPush').disabled=true;toast('Saved; waiting for device acknowledgment');refresh();}catch(e){toast('Configuration save failed');}};
+  async function battery(){
+    const [runtime,charge,load]=await Promise.all(['runtime_seconds','battery_percent','output_watts'].map(m=>series(id,m,30*86400)));
+    if(!$('battHealth') || state.deviceId!==id)return;
+    const t=Reliability.batteryTrend(runtime,charge,load,info.device.battery_installed_at);
+    $('battHealth').innerHTML=!t || t.days<2 ? '<p class="hint">Insufficient comparable full-charge samples. At least two days in the same load band are needed.</p>' : `<div class="v-lg">${t.percent}% <span class="hint">runtime versus best comparable day</span></div><p class="hint">${t.watts}–${t.watts+10} W · ${t.samples} samples across ${t.days} days · ${t.confidence} confidence · latest ${fmtMin(t.current)}, best ${fmtMin(t.best)}</p>${sparkSVG(t.daily.map(x=>x.runtime),240,48,'#968ae0',1.5,true)}<p class="hint">Battery age, temperature and UPS runtime estimates also affect this trend. Confirm a suspected decline with a self-test.</p>`;
   }
-  drawDetCharts();
-
-  // ---- battery health (derived client-side from runtime at full charge) ----
-  (async () => {
-    const s = await series(id, 'runtime_seconds', 30 * 86400);
-    const b = await series(id, 'battery_percent', 30 * 86400);
-    const el = $('battHealth');
-    if (!el) return;
-    // daily max runtime while battery ≥ 95% — a stable proxy for capacity
-    const battAt = ts => {
-      let v = null;
-      for (let i = 0; i < b.xs.length && b.xs[i] <= ts; i++) v = b.ys[i];
-      return v;
-    };
-    const byDay = {};
-    for (let i = 0; i < s.xs.length; i++) {
-      const full = battAt(s.xs[i]);
-      if (full != null && full < 95) continue;
-      const day = Math.floor(s.xs[i] / 86400);
-      byDay[day] = Math.max(byDay[day] || 0, s.ys[i]);
-    }
-    const days = Object.keys(byDay).sort((a, b2) => a - b2).map(k => byDay[k]);
-    if (days.length < 2) {
-      el.innerHTML = 'Not enough history yet — the capacity trend appears after a few days of full-charge runtime data.';
-      return;
-    }
-    const best = Math.max(...days);
-    const cur = days[days.length - 1];
-    const pct = Math.round(cur / best * 100);
-    el.className = '';
-    el.innerHTML = `
-      <div style="display:flex;gap:18px;align-items:flex-end">
-        <div><div style="font-size:26px;font-weight:600;letter-spacing:-.02em">${pct}<span style="font-size:14px;color:var(--text-2)">%</span></div>
-          <div class="hint">runtime vs best observed</div></div>
-        <div style="flex:1;min-width:0">${sparkSVG(days, 220, 54, '#968ae0', 1.5, true)}</div>
-      </div>
-      <div style="display:flex;gap:16px;font-size:11px;color:var(--text-2);margin-top:10px">
-        <span>Full-charge runtime <b style="color:var(--text);font-weight:500">${fmtMin(cur)}</b></span>
-        <span>Best <b style="color:var(--text);font-weight:500">${fmtMin(best)}</b></span>
-        ${pct < 80 ? '<span class="warn-text">Consider a replacement battery</span>' : ''}
-      </div>`;
-  })();
+  $('batterySave').onclick=async()=>{try{const installed_at=$('batteryDate').value;if(!installed_at)return toast('Choose an installation date');await api(path+'/battery',{method:'POST',body:JSON.stringify({installed_at,note:$('batteryNote').value})});await refresh();battery();toast('Battery maintenance recorded');}catch(e){toast('Battery history save failed');}};
+  refresh(); every(5000,refresh); battery();
+  const ranges=[['15m',900],['1h',3600],['6h',21600],['24h',86400],['7d',604800]];
+  const rangeEl=$('detRanges');
+  rangeEl.innerHTML=ranges.map(([label,seconds])=>`<button class="chip${seconds===state.detRange?' active':''}" data-s="${seconds}">${label}</button>`).join('')+'<span class="hint-faint">µs-resolution · every value change recorded</span>';
+  rangeEl.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{state.detRange=Number(b.dataset.s);rangeEl.querySelectorAll('.chip').forEach(x=>x.classList.toggle('active',x===b));drawDeviceCharts();});
+  async function drawDeviceCharts(){
+    const holder=$('detCharts');if(!holder||state.deviceId!==id)return;
+    plots.forEach(p=>p.destroy());plots=[];
+    const charts=[['output_watts','Output power (W)'],['input_voltage','Input voltage (V)'],['battery_percent','Battery (%)'],['load_percent','Load (%)']];
+    holder.innerHTML=charts.map(([m,label],i)=>`<div class="chart-card"><div class="ct">${label}</div><div id="detChart${i}"></div></div>`).join('');
+    for(let i=0;i<charts.length;i++){const [metric]=charts[i],s=await series(id,metric,state.detRange),el=$('detChart'+i);if(!el)return;if(!s.xs.length){el.textContent='No data for this range';continue;}plots.push(new uPlot(uplotOpts(Math.max(240,el.clientWidth||holder.clientWidth/2-24),110,metric==='battery_percent'?'oklch(0.78 0.1 80)':'#968ae0'),[s.xs,s.ys],el));}
+  }
+  drawDeviceCharts();
 }
 
 function uplotOpts(w, h, stroke, fill) {
@@ -944,6 +762,7 @@ async function renderEvents() {
   loadTimeline();
   loadChannels();
   loadCoredumps();
+  mountReliabilityEvents();
   every(15000, loadTimeline);
 
   $('alSave').onclick = async () => {
@@ -952,6 +771,7 @@ async function renderEvents() {
         webhook_url: $('alWebhook').value.trim(), ntfy_url: $('alNtfy').value.trim(),
         pushover_token: $('alPoToken').value.trim(), pushover_user: $('alPoUser').value.trim(),
         telegram_token: $('alTgToken').value.trim(), telegram_chat: $('alTgChat').value.trim(),
+        rules: alertRules,
       })});
       toast('Alert channels saved');
       loadChannels();
@@ -999,6 +819,8 @@ async function loadChannels() {
   const el = $('chList');
   if (!el) return;
   if (!cfg) { el.innerHTML = '<span class="hint">Alerting unavailable.</span>'; return; }
+  alertRules = cfg.rules || [];
+  if ($('alertRulesEditor')) $('alertRulesEditor').value = JSON.stringify(alertRules, null, 2);
   $('alWebhook').value = cfg.webhook_url || '';
   $('alNtfy').value = cfg.ntfy_url || '';
   $('alPoToken').value = cfg.pushover_token || '';
@@ -1082,7 +904,7 @@ async function renderProfiles() {
   </div>
   <div style="font-size:12px;color:var(--text-2);line-height:1.6;max-width:720px;margin-bottom:16px">
     A profile is a settings template shared by a group of devices. Change it once and every
-    assigned device applies it on its next check-in — within a minute. A device can still
+    assigned device applies it on its next check-in — normally within 15 seconds. A device can still
     override any single setting on its own page; overrides always win.</div>
   <div style="display:flex;gap:14px;align-items:center;background:var(--surface);border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:11.5px;color:var(--text-2);flex-wrap:wrap">
     <span style="font-size:10px;letter-spacing:.08em;color:var(--dim);flex:none">HOW SETTINGS RESOLVE</span>
@@ -1161,7 +983,7 @@ async function renderProfiles() {
       <textarea class="input" id="peJson">${esc(JSON.stringify(s, null, 2))}</textarea></div>
     <div style="display:flex;align-items:center;gap:12px;margin-top:12px;flex-wrap:wrap">
       <button class="btn btn-primary" id="peSave">Save &amp; push to ${devs.length} device${devs.length === 1 ? '' : 's'}</button>
-      <span style="font-size:11px;color:var(--dim)">Saving bumps the revision — assigned devices apply it within 60 s.
+      <span style="font-size:11px;color:var(--dim)">Saving bumps the revision — assigned devices normally apply it within 15 s.
         Devices with their own override for a field keep it.</span>
     </div>
     <div style="display:flex;gap:6px;margin-top:12px;font-size:10.5px;color:var(--text-2);align-items:center;flex-wrap:wrap">
@@ -1247,7 +1069,9 @@ async function renderFirmware() {
         <span style="font-size:11px;color:var(--text-2);flex:1;min-width:220px">Rollback: a device that fails to boot the new
           image reverts to its previous partition automatically and reports its running version here.</span>
         <select class="input" id="rolloutSel" style="width:auto;flex:none"></select>
-        <button class="btn btn-secondary" id="rolloutSet" style="flex:none">Set target</button>
+        <label>Canary devices (comma-separated IDs)<input class="input" id="rolloutCanaries" placeholder="ups-office, ups-rack"></label>
+        <button class="btn btn-secondary" id="rolloutSet" style="flex:none">Start canary rollout</button>
+        <button class="btn btn-primary" id="rolloutPromote" style="flex:none" disabled>Promote to fleet</button>
       </div>
     </div>
   </div>`;
@@ -1271,19 +1095,25 @@ async function renderFirmware() {
   };
   $('rolloutSet').onclick = async () => {
     try {
-      await api('rollout', { method: 'POST', body: JSON.stringify({ version: $('rolloutSel').value }) });
-      toast('Rollout target set — devices update on next check-in');
+      await api('rollout', { method: 'POST', body: JSON.stringify({ version: $('rolloutSel').value, canaries: $('rolloutCanaries').value.split(',').map(x=>x.trim()).filter(Boolean) }) });
+      toast('Rollout saved — monitor canary health before promotion');
       loadFw();
     } catch (e) { toast('Failed'); }
   };
+
+  $('rolloutPromote').onclick = async () => { try { await api('rollout/promote', {method:'POST'}); toast('Rollout promoted'); loadFw(); } catch(e) { toast('Promotion blocked: verify all canaries are healthy'); } };
 
   async function loadFw() {
     await loadDevices();
     const resp = await api('firmware').catch(() => null);
     if (!resp || !$('fwList')) return;
     const fws = resp.firmware || [];
-    const target = resp.rollout || '';
-    $('fwSub').textContent = target ? `rollout target ${target}` : 'no rollout target set';
+    const rollout = await api('rollout').catch(() => ({version:resp.rollout || '',phase:'unknown'}));
+    if (!$('fwList')) return;
+    const target = rollout.version || '';
+    $('rolloutPromote').disabled = rollout.phase !== 'canary';
+    $('rolloutCanaries').placeholder = (rollout.canaries || []).join(', ') || 'Device IDs';
+    $('fwSub').textContent = target ? `${target} · ${rollout.phase}${rollout.reason ? ' · '+rollout.reason : ''}` : 'no rollout target set';
     const countOn = v => state.devices.filter(d => d.fw === v).length;
     $('fwList').innerHTML = fws.map((f, i) => `
       <div style="display:flex;align-items:center;gap:10px;padding:8px 0;${i < fws.length - 1 ? 'border-bottom:1px solid var(--line-soft)' : ''}">
@@ -1297,16 +1127,16 @@ async function renderFirmware() {
     // rollout progress
     const body = $('roBody');
     if (!target) {
-      body.innerHTML = '<div class="hint">Set a rollout target below — unpinned devices update to it on their next check-in (≤60 s).</div>';
+      body.innerHTML = '<div class="hint">Set a rollout target below — eligible devices receive it on their next check-in (normally ≤15 s).</div>';
       return;
     }
-    const eligible = state.devices.filter(d => !d.target_fw);
+    const eligible = state.devices.filter(d => !d.target_fw && (rollout.phase !== 'canary' || (rollout.canaries || []).includes(d.id)));
     const pinned = state.devices.filter(d => d.target_fw && d.target_fw !== target);
     const offline = eligible.filter(d => !d.online && d.fw !== target);
-    const done = eligible.filter(d => d.fw === target);
-    const updating = eligible.filter(d => d.online && d.fw !== target);
+    const done = eligible.filter(d => d.fw === target && d.health?.ota_state === 'valid');
+    const updating = eligible.filter(d => d.online && (d.fw !== target || d.health?.ota_state !== 'valid'));
     const pct = eligible.length ? Math.round(done.length / eligible.length * 100) : 0;
-    $('roTitle').textContent = `Rollout — ${target}`;
+    $('roTitle').textContent = `Rollout — ${target} · ${rollout.phase}`;
     const notes = [
       ...pinned.map(d => `${esc(name(d))} pinned to ${esc(d.target_fw)} (skipped)`),
       ...offline.map(d => `${esc(name(d))} offline (will update on return)`),
@@ -1648,3 +1478,38 @@ loadServerStatus();
 setInterval(loadServerStatus, 60000);
 loadDevices().then(() => { route(); loadTimeline(); refreshEnergyToday(); });
 setInterval(loadDevices, 15000); // background: keeps badge/footer fresh on any page
+
+/* Fleet reliability workflows. */
+let alertRules = [];
+async function mountReliabilityEvents() {
+  const grid=$('evGrid'); if(!grid)return;
+  const area=document.createElement('div');area.style.gridColumn='1/-1';area.innerHTML=`
+  <div class="card"><div class="card-title">Outage reports</div><p class="hint">Power-loss incidents combine recorded transitions and telemetry. Gaps limit the confidence of observed extrema.</p><label>Incident<select id="incidentSelect" class="input"></select></label><div id="incidentReport"></div><div id="incidentChart"></div><button id="incidentExport" class="btn btn-secondary" disabled>Export incident report</button></div>
+  <div class="card"><div class="card-title">Notification rules</div><p class="hint">Rules match a device ID (empty means all devices) and event kinds. Delay and deduplication are seconds; maintenance_until is an ISO timestamp. An empty list uses default rules.</p><label>Rules (JSON)<textarea id="alertRulesEditor" class="input" rows="8" spellcheck="false" aria-describedby="ruleExample"></textarea></label><p class="hint" id="ruleExample">Example: [{"device":"","kinds":["device_offline"],"delay_seconds":60,"dedup_seconds":300,"maintenance_until":"","enabled":true}]</p><button id="alertRulesSave" class="btn btn-primary">Save notification rules</button></div>
+  <div class="card"><div class="card-title">Notification delivery history</div><div id="deliveryHistory" class="hint">Loading…</div></div>`;grid.prepend(area);
+  $('alertRulesEditor').value=JSON.stringify(alertRules,null,2);
+  $('alertRulesSave').onclick=async()=>{try{const rules=JSON.parse($('alertRulesEditor').value);if(!Array.isArray(rules))throw Error();for(const r of rules){if(r.maintenance_until==='')delete r.maintenance_until;}const cfg=await api('alerts');await api('alerts',{method:'POST',body:JSON.stringify({...cfg,rules})});alertRules=rules;toast('Notification rules saved');}catch(e){toast('Could not save rules; check their format');}};
+  async function history(){try{const rows=await api('alerts/history');if(!$('deliveryHistory'))return;$('deliveryHistory').innerHTML=(rows||[]).slice(0,30).map(x=>`<div class="timeline-row"><span>${esc(x.device)} · ${esc(x.kind)}</span><strong>${esc(x.status)}</strong><span>${x.attempts || 0} attempt(s) · ${esc(x.error || Object.entries(x.channels || {}).map(([k,v])=>k+': '+v).join(', '))}</span></div>`).join('')||'No delivery attempts recorded.';}catch(e){if($('deliveryHistory'))$('deliveryHistory').textContent='Delivery history unavailable.';}}
+  history();every(15000,history);
+  try{
+    const incidents=(await api('incidents')||[]).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at));if(!$('incidentSelect'))return;
+    $('incidentSelect').innerHTML=incidents.map((x,i)=>`<option value="${i}">${esc(x.device)} · ${esc(new Date(x.started_at).toLocaleString())}${x.ended_at?'':' · ongoing'}</option>`).join('')||'<option>No outages recorded</option>';
+    let selected=null, incidentPlot=null, generation=0;
+    async function show(){
+      const generationAtStart=++generation,x=incidents[+$('incidentSelect').value];if(!x)return;selected=x;
+      const prev=incidents.slice(incidents.indexOf(x)+1).find(p=>p.device===x.device && p.ended_at);
+      $('incidentExport').disabled=false;
+      $('incidentReport').innerHTML=`<p><strong>${x.ended_at?fmtMin(x.duration_s):'Ongoing outage'}</strong> · peak observed load ${x.peak_load_percent ?? 'unknown'}% · minimum observed charge ${x.min_battery_percent ?? 'unknown'}%</p><p class="hint">Telemetry gaps: ${esc(typeof x.telemetry_gaps==='object'?JSON.stringify(x.telemetry_gaps):x.telemetry_gaps ?? 'unknown')}. ${prev?`Previous outage: ${fmtMin(prev.duration_s)}, peak load ${prev.peak_load_percent ?? 'unknown'}%, minimum charge ${prev.min_battery_percent ?? 'unknown'}%. ${x.ended_at?'Duration difference '+Math.round(x.duration_s-prev.duration_s)+' s.':''}`:'No earlier completed outage for comparison.'}</p><div class="hint">${(x.events||[]).map(e=>esc(new Date(e.ts).toLocaleTimeString())+' '+esc(e.kind.replaceAll('_',' '))).join(' · ')}</div>`;
+      const start=Date.parse(x.started_at)/1000,end=x.ended_at?Date.parse(x.ended_at)/1000:Date.now()/1000;
+      const data=await series(x.device,'battery_percent',Math.max(60,end-start+120),Math.floor(end+60));
+      if(!$('incidentChart') || generationAtStart!==generation)return;
+      if(incidentPlot){incidentPlot.destroy();plots=plots.filter(p=>p!==incidentPlot);}
+      $('incidentChart').innerHTML='';
+      if(!data.xs.length){$('incidentChart').textContent='No battery telemetry available for this incident.';return;}
+      const opts=uplotOpts(Math.max(240,$('incidentChart').clientWidth-16),180,'#968ae0');opts.series[1].label='Battery (%)';
+      opts.hooks={draw:[u=>{const ctx=u.ctx;for(const e of [{ts:x.started_at,kind:'Power lost'},...(x.events||[]),...(x.ended_at?[{ts:x.ended_at,kind:'Power restored'}]:[])]){const pos=u.valToPos(Date.parse(e.ts)/1000,'x',true);if(pos<u.bbox.left||pos>u.bbox.left+u.bbox.width)continue;ctx.save();ctx.strokeStyle='#d3b87c';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(pos,u.bbox.top);ctx.lineTo(pos,u.bbox.top+u.bbox.height);ctx.stroke();ctx.fillStyle='#d3b87c';ctx.font='10px sans-serif';ctx.fillText(e.kind.replaceAll('_',' '),pos+4,u.bbox.top+14);ctx.restore();}}]};
+      incidentPlot=new uPlot(opts,[data.xs,data.ys],$('incidentChart'));plots.push(incidentPlot);
+    }
+    $('incidentSelect').onchange=show;$('incidentExport').onclick=()=>downloadJSON({incident:selected,previous:incidents.slice(incidents.indexOf(selected)+1).find(p=>p.device===selected.device&&p.ended_at)||null},'ups-outage-report.json');show();
+  }catch(e){if($('incidentReport'))$('incidentReport').textContent='Incident reports unavailable.';}
+}

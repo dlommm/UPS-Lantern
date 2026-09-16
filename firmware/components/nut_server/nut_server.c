@@ -1,7 +1,6 @@
 // Read-only subset of the NUT (Network UPS Tools) upsd protocol.
 // Enough for upsmon and NAS/hypervisor NUT clients: LIST UPS, LIST VAR,
-// GET VAR, LOGIN/LOGOUT, USERNAME/PASSWORD (accepted, not checked — this is
-// a LAN monitoring device; upsmon requires the exchange to proceed).
+// GET VAR, LOGIN/LOGOUT, optional configured USERNAME/PASSWORD authentication.
 
 #include "nut_server.h"
 
@@ -11,6 +10,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "esp_app_desc.h"
 #include "lwip/sockets.h"
 
@@ -22,7 +22,7 @@ static const char *TAG = "nut_server";
 #define NUT_PORT 3493
 #define UPS_NAME "ups"
 #define MAX_CLIENTS 4
-#define LINE_MAX 128
+#define NUT_LINE_MAX 128
 
 typedef struct {
     char name[32];
@@ -49,7 +49,7 @@ static int build_vars(nut_var_t *vars, int cap)
 
     // ups.status is the variable shutdown decisions hang on.
     char status[32] = "";
-    bool ol = !st[UPS_F_AC_PRESENT].seen || st[UPS_F_AC_PRESENT].value != 0;
+    bool ol = st[UPS_F_AC_PRESENT].value != 0;
     strlcat(status, ol ? "OL" : "OB", sizeof(status));
     if (st[UPS_F_LOW_BATTERY].seen && st[UPS_F_LOW_BATTERY].value != 0)
         strlcat(status, " LB", sizeof(status));
@@ -100,13 +100,35 @@ static int build_vars(nut_var_t *vars, int cap)
 
 static void send_line(int sock, const char *line)
 {
-    send(sock, line, strlen(line), 0);
+    size_t pos=0,len=strlen(line);
+    while(pos<len){int n=send(sock,line+pos,len-pos,0);if(n<=0)return;pos+=n;}
     send(sock, "\n", 1, 0);
 }
 
-static void handle_command(int sock, char *line, bool *logged_in)
+typedef struct { bool logged_in; char user[33]; char pass[65]; } nut_session_t;
+static volatile unsigned s_clients;
+
+static void handle_command(int sock, char *line, nut_session_t *session)
 {
     char buf[192];
+    app_cfg_t auth; app_cfg_get(&auth);
+    if (strncasecmp(line,"USERNAME ",9)==0) {
+        strlcpy(session->user,line+9,sizeof(session->user)); send_line(sock,"OK"); return;
+    }
+    if (strncasecmp(line,"PASSWORD ",9)==0) {
+        strlcpy(session->pass,line+9,sizeof(session->pass)); send_line(sock,"OK"); return;
+    }
+    bool authorized = !auth.nut_pass[0] || (strcmp(auth.nut_user,session->user)==0 && strcmp(auth.nut_pass,session->pass)==0);
+    if (!authorized && strcasecmp(line,"VER")!=0 && strcasecmp(line,"LIST UPS")!=0) {
+        send_line(sock,"ERR ACCESS-DENIED"); return;
+    }
+    bool vars_request = strcasecmp(line,"LIST VAR " UPS_NAME)==0 || strncasecmp(line,"GET VAR " UPS_NAME " ",sizeof("GET VAR " UPS_NAME " ")-1)==0;
+    if (vars_request) {
+        ups_info_t info; ups_core_get_info(&info);
+        ups_field_state_t states[UPS_F_MAX]; ups_core_get_state(states);
+        if (!info.attached) { send_line(sock,"ERR DRIVER-NOT-CONNECTED"); return; }
+        if (ups_core_stale() || !states[UPS_F_AC_PRESENT].seen || esp_timer_get_time()-states[UPS_F_AC_PRESENT].read_us>30000000) { send_line(sock,"ERR DATA-STALE"); return; }
+    }
 
     if (strcasecmp(line, "LIST UPS") == 0) {
         app_cfg_t cfg;
@@ -129,7 +151,7 @@ static void handle_command(int sock, char *line, bool *logged_in)
         send_line(sock, "END LIST VAR " UPS_NAME);
         return;
     }
-    if (strncasecmp(line, "GET VAR " UPS_NAME " ", 12 + strlen(UPS_NAME)) == 0) {
+    if (strncasecmp(line, "GET VAR " UPS_NAME " ", sizeof("GET VAR " UPS_NAME " ") - 1) == 0) {
         const char *want = strrchr(line, ' ') + 1;
         nut_var_t vars[32];
         int n = build_vars(vars, 32);
@@ -160,8 +182,8 @@ static void handle_command(int sock, char *line, bool *logged_in)
         send_line(sock, "OK");
         return;
     }
-    if (strncasecmp(line, "LOGIN", 5) == 0) {
-        *logged_in = true;
+    if (strcasecmp(line, "LOGIN " UPS_NAME) == 0) {
+        session->logged_in = true;
         send_line(sock, "OK");
         return;
     }
@@ -185,12 +207,15 @@ static void handle_command(int sock, char *line, bool *logged_in)
 static void client_task(void *arg)
 {
     int sock = (int)(intptr_t)arg;
-    char line[LINE_MAX];
+    char line[NUT_LINE_MAX];
     size_t pos = 0;
-    bool logged_in = false;
+    nut_session_t session = {0};
+    bool overflow = false;
 
     struct timeval tv = {.tv_sec = 120};
     setsockopt(sock, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+    struct timeval send_tv={.tv_sec=5};
+    setsockopt(sock,SOL_SOCKET,SO_SNDTIMEO,&send_tv,sizeof(send_tv));
 
     while (true) {
         char c;
@@ -200,13 +225,17 @@ static void client_task(void *arg)
             line[pos] = '\0';
             // Strip trailing CR
             if (pos > 0 && line[pos - 1] == '\r') line[pos - 1] = '\0';
-            if (line[0]) handle_command(sock, line, &logged_in);
+            if (overflow) send_line(sock,"ERR INVALID-ARGUMENT");
+            else if (line[0]) handle_command(sock, line, &session);
+            overflow = false;
             pos = 0;
-        } else if (pos < LINE_MAX - 1) {
-            line[pos++] = c;
-        }
+        } else if (pos < NUT_LINE_MAX - 1) {
+            if (c == 0) overflow = true;
+            else line[pos++] = c;
+        } else { overflow = true; }
     }
     close(sock);
+    __atomic_sub_fetch(&s_clients, 1, __ATOMIC_SEQ_CST);
     vTaskDelete(NULL);
 }
 
@@ -241,15 +270,17 @@ static void server_task(void *arg)
 
         app_cfg_t cfg;
         app_cfg_get(&cfg);
-        if (!cfg.nut_enabled) {
+        if (!cfg.nut_enabled || __atomic_load_n(&s_clients, __ATOMIC_SEQ_CST) >= MAX_CLIENTS) {
             close(sock);
             continue;
         }
         // 8 KB: handle_command puts ~3.3 KB of locals on the stack (vars[32]
         // alone is 3 KB) before build_vars adds its own frame — 4 KB overflowed
         // on every real upsmon poll (fleet coredumps 2026-08-31).
+        __atomic_add_fetch(&s_clients, 1, __ATOMIC_SEQ_CST);
         if (xTaskCreate(client_task, "nut_client", 8192, (void *)(intptr_t)sock,
                         5, NULL) != pdPASS) {
+            __atomic_sub_fetch(&s_clients, 1, __ATOMIC_SEQ_CST);
             close(sock);
         }
     }

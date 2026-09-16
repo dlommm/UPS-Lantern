@@ -66,44 +66,14 @@ func (w *Watcher) onState(_ mqtt.Client, msg mqtt.Message) {
 		m = map[string]float64{}
 		w.live[device] = m
 	}
-	prev, had := m[field]
 	m[field] = v
 	w.mu.Unlock()
-
-	// Timeline events on meaningful transitions.
-	if had && prev != v {
-		switch field {
-		case "ac_present":
-			if v == 0 {
-				w.store.AddEvent(device, "power_lost", "running on battery")
-			} else {
-				w.store.AddEvent(device, "power_restored", "")
-			}
-		case "low_battery":
-			if v != 0 {
-				w.store.AddEvent(device, "low_battery", "")
-			}
-		case "overload":
-			if v != 0 {
-				w.store.AddEvent(device, "overload", "")
-			}
-		case "shutdown_imminent":
-			if v != 0 {
-				w.store.AddEvent(device, "shutdown_imminent", "")
-			}
-		}
-	}
+	// HTTP history ingestion is the canonical source of timestamped power
+	// transitions; retained MQTT messages must not create duplicate incidents.
 }
 
 func (w *Watcher) onAvailability(_ mqtt.Client, msg mqtt.Message) {
-	parts := strings.Split(msg.Topic(), "/")
-	if len(parts) != 3 {
-		return
-	}
-	device := parts[1]
-	if string(msg.Payload()) == "offline" {
-		w.store.AddEvent(device, "device_offline", "MQTT last will")
-	}
+	// Check-in liveness owns availability transitions to avoid duplicate alerts.
 }
 
 // Live returns the latest MQTT-mirrored values for a device (nil if none).

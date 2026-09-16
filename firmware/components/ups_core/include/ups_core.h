@@ -47,6 +47,7 @@ typedef struct {
     float value;
     int64_t ts_us;   // when it last changed (0 = never seen)
     bool seen;
+    int64_t read_us; // last successful reading, including unchanged values
 } ups_field_state_t;
 
 // Descriptive info about the attached UPS.
@@ -88,6 +89,15 @@ size_t ups_core_peek(ups_record_t *out, size_t cap);
 
 // Consume n records (after the server acked them).
 void ups_core_consume(size_t n);
+
+// Lease is released by consume (including consume(0)); compaction never moves it.
+size_t ups_core_capacity(void);
+int64_t ups_core_last_read_us(void);
+bool ups_core_stale(void);
+uint32_t ups_core_reconnects(void);
+uint32_t ups_core_critical_dropped(void);
+// Persist a bounded snapshot with clock provenance; called by uploader task.
+void ups_core_checkpoint(void);
 
 // Total records dropped due to overflow since boot (decimation counter).
 uint32_t ups_core_dropped(void);

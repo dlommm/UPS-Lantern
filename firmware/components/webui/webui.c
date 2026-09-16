@@ -142,6 +142,13 @@ static esp_err_t status_handler(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "heap_min", esp_get_minimum_free_heap_size());
     cJSON_AddNumberToObject(root, "psram_free",
                             heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    cJSON_AddNumberToObject(root,"reset_reason",esp_reset_reason());
+    cJSON_AddNumberToObject(root,"buffer_capacity",ups_core_capacity());
+    cJSON_AddNumberToObject(root,"critical_dropped",ups_core_critical_dropped());
+    cJSON_AddNumberToObject(root,"usb_reconnects",ups_core_reconnects());
+    cJSON_AddBoolToObject(root,"ups_stale",ups_core_stale());
+    int64_t read_us=ups_core_last_read_us();
+    cJSON_AddNumberToObject(root,"last_usb_read_age_s",read_us?(esp_timer_get_time()-read_us)/1000000:-1);
     cJSON_AddStringToObject(root, "hostname", cfg.hostname);
     cJSON_AddStringToObject(root, "device_name", cfg.device_name);
 
@@ -165,6 +172,8 @@ static esp_err_t status_handler(httpd_req_t *req)
     cJSON_AddNumberToObject(srv, "uploads_ok", link.uploads_ok);
     cJSON_AddNumberToObject(srv, "uploads_failed", link.uploads_failed);
     cJSON_AddNumberToObject(srv, "last_http_status", link.last_http_status);
+    cJSON_AddBoolToObject(srv,"upload_healthy",link.healthy);
+    cJSON_AddNumberToObject(srv,"last_upload_age_s",link.last_ok_us?(esp_timer_get_time()-link.last_ok_us)/1000000:-1);
     cJSON_AddBoolToObject(srv, "mqtt_connected", net_mqtt_connected());
 
     ups_info_t info;
@@ -219,6 +228,8 @@ static esp_err_t config_get_handler(httpd_req_t *req)
     cJSON_AddNumberToObject(root, "upload_mode", cfg.upload_mode);
     cJSON_AddNumberToObject(root, "batch_interval_s", cfg.batch_interval_s);
     cJSON_AddNumberToObject(root, "hid_poll_ms", cfg.hid_poll_ms);
+    cJSON_AddStringToObject(root,"nut_user",cfg.nut_user);
+    cJSON_AddBoolToObject(root,"nut_pass_set",cfg.nut_pass[0]!=0);
     cJSON_AddBoolToObject(root, "nut_enabled", cfg.nut_enabled);
     cJSON_AddBoolToObject(root, "spill_to_flash", cfg.spill_to_flash);
     cJSON_AddBoolToObject(root, "ui_pass_set", cfg.ui_pass[0] != '\0');

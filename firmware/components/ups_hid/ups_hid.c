@@ -15,6 +15,7 @@
 
 #include "app_cfg.h"
 #include "ups_core.h"
+#include "ota_client.h"
 #include "hid_rd_parse.h"
 
 static const char *TAG = "ups_hid";
@@ -198,6 +199,7 @@ static void process_report(uint8_t report_id, hid_rtype_t rtype,
 static void poll_task(void *arg)
 {
     while (true) {
+        ota_client_usb_heartbeat();
         app_cfg_t cfg;
         app_cfg_get(&cfg);
         uint32_t interval = cfg.hid_poll_ms;

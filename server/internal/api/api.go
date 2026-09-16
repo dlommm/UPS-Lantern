@@ -3,6 +3,7 @@
 package api
 
 import (
+	"bytes"
 	"crypto/subtle"
 	"encoding/json"
 	"fmt"
@@ -25,6 +26,8 @@ import (
 )
 
 type LiveProvider interface {
+	// Live returns retained MQTT values for legacy consumers. The fleet UI does
+	// not use this for freshness because MQTT retained samples have no age.
 	Live(device string) map[string]float64
 }
 
@@ -56,7 +59,9 @@ func New(s *store.Store, vmc *vm.Client, live LiveProvider, dataDir, adminPass s
 		lastVals: map[string]map[string]float64{},
 	}
 
-	// Device-facing endpoints (Bearer join-token auth).
+	srv.registerReliabilityRoutes()
+
+	// Device-facing endpoints (device-bound credentials with join-token migration).
 	srv.Mux.HandleFunc("POST /api/v1/ingest", srv.deviceAuth(srv.handleIngest))
 	srv.Mux.HandleFunc("POST /api/v1/checkin", srv.deviceAuth(srv.handleCheckin))
 	srv.Mux.HandleFunc("POST /api/v1/coredump", srv.deviceAuth(srv.handleCoredumpUpload))
@@ -101,8 +106,34 @@ func New(s *store.Store, vmc *vm.Client, live LiveProvider, dataDir, adminPass s
 
 func (s *Server) deviceAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
-		tok := strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ")
-		if subtle.ConstantTimeCompare([]byte(tok), []byte(s.Store.JoinToken())) != 1 {
+		auth := r.Header.Get("Authorization")
+		if !strings.HasPrefix(auth, "Bearer ") {
+			http.Error(w, "unauthorized", http.StatusUnauthorized)
+			return
+		}
+		tok := strings.TrimPrefix(auth, "Bearer ")
+		id := r.Header.Get("X-Device-Id")
+		if r.URL.Path == "/api/v1/checkin" {
+			body, err := io.ReadAll(io.LimitReader(r.Body, (64<<10)+1))
+			if err != nil || len(body) > 64<<10 {
+				http.Error(w, "request too large", http.StatusBadRequest)
+				return
+			}
+			var v struct {
+				Device string `json:"device"`
+			}
+			if json.Unmarshal(body, &v) != nil {
+				http.Error(w, "bad json", http.StatusBadRequest)
+				return
+			}
+			if id != "" && id != v.Device {
+				http.Error(w, "identity mismatch", http.StatusUnauthorized)
+				return
+			}
+			id = v.Device
+			r.Body = io.NopCloser(bytes.NewReader(body))
+		}
+		if !s.Store.Authenticate(id, tok) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
@@ -152,6 +183,14 @@ func (s *Server) handleIngest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "storage unavailable", http.StatusServiceUnavailable)
 		return
 	}
+	samples := map[string][]store.Sample{}
+	for _, rec := range recs {
+		samples[rec.Field] = append(samples[rec.Field], store.Sample{TS: rec.TS, Value: rec.Value})
+	}
+	if err := s.Store.ProcessSamples(device, samples); err != nil {
+		http.Error(w, "registry unavailable", http.StatusServiceUnavailable)
+		return
+	}
 	s.Store.Touch(device)
 	s.lastMu.Lock()
 	lv := s.lastVals[device]
@@ -189,10 +228,12 @@ type checkinReq struct {
 	FW     string `json:"fw"`
 	IP     string `json:"ip"`
 	store.Health
-	ConfigRev uint32         `json:"config_rev"`
-	UPS       *store.UPSInfo `json:"ups"`
-	OTAState  string         `json:"ota_state"`
-	Brownout  bool           `json:"brownout"` // sent once per brownout-caused boot
+	ConfigRev      uint32                `json:"config_rev"`
+	UPS            *store.UPSInfo        `json:"ups"`
+	OTAState       string                `json:"ota_state"`
+	CommandResults []store.CommandResult `json:"command_results"`
+	ConfigError    string                `json:"config_error"`
+	Brownout       bool                  `json:"brownout"` // sent once per brownout-caused boot
 }
 
 func (s *Server) handleCheckin(w http.ResponseWriter, r *http.Request) {
@@ -218,8 +259,27 @@ func (s *Server) handleCheckin(w http.ResponseWriter, r *http.Request) {
 	}
 
 	resp := map[string]any{}
+	token, err := s.Store.Enroll(req.Device, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
+	if err != nil {
+		http.Error(w, "enrollment unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	if token != "" {
+		resp["enrollment"] = map[string]string{"device_token": token}
+	}
+	if err := s.Store.AcknowledgeConfig(req.Device, req.ConfigRev, req.ConfigError); err != nil {
+		http.Error(w, "registry unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	commands, acks, err := s.Store.ExchangeCommands(req.Device, req.CommandResults)
+	if err != nil {
+		http.Error(w, "command store unavailable", http.StatusServiceUnavailable)
+		return
+	}
+	resp["commands"] = commands
+	resp["command_acks"] = acks
 	cfg, rev := s.Store.EffectiveConfig(req.Device)
-	if len(cfg) > 0 && rev != req.ConfigRev {
+	if rev != req.ConfigRev {
 		resp["config"] = cfg
 		resp["config_rev"] = rev
 	}
@@ -242,26 +302,18 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 	devices := s.Store.ListDevices()
 	type row struct {
 		*store.Device
-		Online bool               `json:"online"`
-		Live   map[string]float64 `json:"live,omitempty"`
+		Online bool                 `json:"online"`
+		Live   map[string]float64   `json:"live,omitempty"`
+		LiveTS map[string]time.Time `json:"live_ts,omitempty"`
 	}
 	out := make([]row, 0, len(devices))
 	for _, d := range devices {
 		lr := row{Device: d, Online: time.Since(d.LastSeen) < 3*time.Minute}
-		if s.Live != nil {
-			lr.Live = s.Live.Live(d.ID)
-		}
-		if len(lr.Live) == 0 {
-			// No MQTT watcher: fall back to last ingested values.
-			s.lastMu.Lock()
-			if lv := s.lastVals[d.ID]; len(lv) > 0 {
-				cp := make(map[string]float64, len(lv))
-				for k, v := range lv {
-					cp[k] = v
-				}
-				lr.Live = cp
-			}
-			s.lastMu.Unlock()
+		lr.Live = map[string]float64{}
+		lr.LiveTS = map[string]time.Time{}
+		for field, sample := range s.Store.LatestSamples(d.ID) {
+			lr.Live[field] = sample.Value
+			lr.LiveTS[field] = sample.TS
 		}
 		out = append(out, lr)
 	}
@@ -300,13 +352,19 @@ func (s *Server) handleDeviceConfig(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.TargetFW != nil {
-		s.Store.SetDeviceTarget(id, *req.TargetFW)
+		if err := s.Store.SetDeviceTarget(id, *req.TargetFW); err != nil {
+			http.Error(w, err.Error(), http.StatusInternalServerError)
+			return
+		}
 	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
 func (s *Server) handleDeviceDelete(w http.ResponseWriter, r *http.Request) {
-	s.Store.DeleteDevice(r.PathValue("id"))
+	if err := s.Store.DeleteDevice(r.PathValue("id")); err != nil {
+		http.Error(w, "registry unavailable", http.StatusInternalServerError)
+		return
+	}
 	writeJSON(w, map[string]bool{"ok": true})
 }
 
@@ -622,18 +680,22 @@ func (s *Server) handleFirmwareUpload(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) handleRollout(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		Version string `json:"version"`
+		Version  string   `json:"version"`
+		Canaries []string `json:"canaries"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		http.Error(w, "bad json", http.StatusBadRequest)
+	if json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req) != nil {
+		http.Error(w, "bad json", 400)
 		return
 	}
 	if req.Version != "" && !s.firmwareExists(req.Version) {
-		http.Error(w, "unknown firmware version", http.StatusBadRequest)
+		http.Error(w, "unknown firmware version", 400)
 		return
 	}
-	s.Store.SetRollout(req.Version)
-	writeJSON(w, map[string]bool{"ok": true})
+	if err := s.Store.StartRollout(req.Version, req.Canaries); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
+	writeJSON(w, s.Store.RolloutStatus())
 }
 
 // ESP Web Tools manifest: latest firmware, full factory image if parts exist.
@@ -674,8 +736,8 @@ func (s *Server) handleFlashManifest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, map[string]any{
-		"name":             "ESP32 UPS Monitor",
-		"version":          latest,
+		"name":                     "ESP32 UPS Monitor",
+		"version":                  latest,
 		"new_install_prompt_erase": true,
 		"builds": []map[string]any{
 			{"chipFamily": "ESP32-S3", "parts": parts},

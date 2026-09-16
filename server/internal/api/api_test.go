@@ -128,3 +128,116 @@ func TestCheckinRegistersAndPushesConfig(t *testing.T) {
 		t.Error("config re-pushed after device applied it")
 	}
 }
+
+func TestCheckinRotatesSharedCredentialToDeviceCredential(t *testing.T) {
+	srv, st, _ := testServer(t)
+	post := func(token string) *httptest.ResponseRecorder {
+		body, _ := json.Marshal(map[string]any{"device": "ups-a", "name": "Rack", "fw": "1.0.0", "reset_reason": 3})
+		req := httptest.NewRequest("POST", "/api/v1/checkin", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+token)
+		w := httptest.NewRecorder()
+		srv.Mux.ServeHTTP(w, req)
+		return w
+	}
+	first := post(st.JoinToken())
+	if first.Code != http.StatusOK {
+		t.Fatalf("first checkin: %d %s", first.Code, first.Body)
+	}
+	var initial map[string]any
+	if err := json.Unmarshal(first.Body.Bytes(), &initial); err != nil {
+		t.Fatal(err)
+	}
+	enrollment, ok := initial["enrollment"].(map[string]any)
+	if !ok {
+		t.Fatalf("missing enrollment token: %v", initial)
+	}
+	token, ok := enrollment["device_token"].(string)
+	if !ok || token == "" {
+		t.Fatalf("bad device token: %v", enrollment)
+	}
+	if got := post(token); got.Code != http.StatusOK {
+		t.Fatalf("confirm token: %d %s", got.Code, got.Body)
+	}
+	if got := post(st.JoinToken()); got.Code != http.StatusUnauthorized {
+		t.Fatalf("shared token still authorized after confirmation: %d", got.Code)
+	}
+	if !st.Authenticate("ups-a", token) || st.Authenticate("other-id", token) {
+		t.Fatal("device credential not bound to identity")
+	}
+}
+
+func TestCommandsAreAcknowledgedThroughCheckin(t *testing.T) {
+	srv, st, _ := testServer(t)
+	checkin := func(result []store.CommandResult) map[string]any {
+		body, _ := json.Marshal(map[string]any{"device": "ups-cmd", "fw": "1.0.0", "command_results": result})
+		req := httptest.NewRequest("POST", "/api/v1/checkin", bytes.NewReader(body))
+		req.Header.Set("Authorization", "Bearer "+st.JoinToken())
+		w := httptest.NewRecorder()
+		srv.Mux.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("checkin: %d %s", w.Code, w.Body)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(w.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	checkin(nil)
+	command, err := st.QueueCommand("ups-cmd", "self_test", map[string]any{"deep": false})
+	if err != nil {
+		t.Fatal(err)
+	}
+	response := checkin(nil)
+	commands, ok := response["commands"].([]any)
+	if !ok || len(commands) != 1 || commands[0].(map[string]any)["id"] != command.ID {
+		t.Fatalf("command not delivered: %v", response)
+	}
+	response = checkin([]store.CommandResult{{ID: command.ID, Status: "succeeded"}})
+	acks, ok := response["command_acks"].([]any)
+	if !ok || len(acks) != 1 || acks[0] != command.ID {
+		t.Fatalf("result not acknowledged: %v", response)
+	}
+}
+
+func TestSupportBundleRedactsSecretsAndConfigPreviewIncludesPins(t *testing.T) {
+	srv, st, _ := testServer(t)
+	st.Checkin("ups-a", "Rack", "1.0.0", "10.0.0.2", store.Health{}, store.UPSInfo{})
+	if err := st.UpdateDeviceConfig("ups-a", nil, nil, nil, map[string]any{"mqtt_pass": "private-value"}); err != nil {
+		t.Fatal(err)
+	}
+	previewBody := []byte(`{"name":"Rack West","target_fw":"2.0.0","overrides":{"mqtt_pass":"new-private"}}`)
+	req := httptest.NewRequest("POST", "/api/v1/admin/devices/ups-a/config/preview", bytes.NewReader(previewBody))
+	w := httptest.NewRecorder()
+	srv.Mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("preview: %d %s", w.Code, w.Body)
+	}
+	if strings.Contains(w.Body.String(), "new-private") {
+		t.Fatal("preview leaked a secret value")
+	}
+	var preview map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &preview); err != nil {
+		t.Fatal(err)
+	}
+	rows := preview["changes"].([]any)
+	keys := map[string]bool{}
+	for _, v := range rows {
+		keys[v.(map[string]any)["key"].(string)] = true
+	}
+	if !keys["name"] || !keys["firmware target"] || !keys["mqtt_pass"] {
+		t.Fatalf("preview omitted metadata/secret change: %v", keys)
+	}
+	if err := st.UpdateDeviceConfig("ups-a", nil, nil, nil, map[string]any{"mqtt_pass": "private-value"}); err != nil {
+		t.Fatal(err)
+	}
+	req = httptest.NewRequest("GET", "/api/v1/admin/devices/ups-a/support", nil)
+	w = httptest.NewRecorder()
+	srv.Mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("support: %d %s", w.Code, w.Body)
+	}
+	if strings.Contains(w.Body.String(), "private-value") {
+		t.Fatal("support bundle leaked a secret")
+	}
+}

@@ -18,31 +18,48 @@ import (
 
 // Device is one ESP32 board.
 type Device struct {
-	ID        string         `json:"id"`
-	Name      string         `json:"name"`
-	FW        string         `json:"fw"`
-	IP        string         `json:"ip"`
-	Group     string         `json:"group,omitempty"`
-	Profile   string         `json:"profile,omitempty"`
-	Overrides map[string]any `json:"overrides,omitempty"` // per-device config on top of profile
-	ConfigRev uint32         `json:"config_rev"`
-	TargetFW  string         `json:"target_fw,omitempty"` // OTA pin; empty = follow rollout
-	CreatedAt time.Time      `json:"created_at"`
-	LastSeen  time.Time      `json:"last_seen"`
-	Health    Health         `json:"health"`
-	UPS       UPSInfo        `json:"ups"`
+	ID                  string               `json:"id"`
+	Name                string               `json:"name"`
+	FW                  string               `json:"fw"`
+	IP                  string               `json:"ip"`
+	Group               string               `json:"group,omitempty"`
+	Profile             string               `json:"profile,omitempty"`
+	Overrides           map[string]any       `json:"overrides,omitempty"` // per-device config on top of profile
+	ConfigRev           uint32               `json:"config_rev"`
+	AppliedConfigRev    uint32               `json:"applied_config_rev"`
+	ConfigError         string               `json:"config_error,omitempty"`
+	CredentialState     string               `json:"credential_state"`
+	BatteryInstalledAt  string               `json:"battery_installed_at,omitempty"`
+	BatteryReplacements []BatteryReplacement `json:"battery_replacements,omitempty"`
+	TargetFW            string               `json:"target_fw,omitempty"` // OTA pin; empty = follow rollout
+	CreatedAt           time.Time            `json:"created_at"`
+	LastSeen            time.Time            `json:"last_seen"`
+	HealthReportedAt    time.Time            `json:"health_reported_at"`
+	Health              Health               `json:"health"`
+	UPS                 UPSInfo              `json:"ups"`
 }
 
 type Health struct {
-	UptimeS   int64  `json:"uptime_s"`
-	HeapFree  int64  `json:"heap_free"`
-	RSSI      int    `json:"rssi"`
-	TXDbm     int    `json:"tx_dbm,omitempty"`
-	TXAuto    bool   `json:"tx_auto,omitempty"`
-	Buffered  int64  `json:"buffered"`
-	Dropped   int64  `json:"dropped"`
-	MQTT      bool   `json:"mqtt_connected"`
-	OTAState  string `json:"ota_state,omitempty"`
+	UptimeS         int64  `json:"uptime_s"`
+	HeapFree        int64  `json:"heap_free"`
+	RSSI            int    `json:"rssi"`
+	TXDbm           int    `json:"tx_dbm,omitempty"`
+	TXAuto          bool   `json:"tx_auto,omitempty"`
+	Buffered        int64  `json:"buffered"`
+	Dropped         int64  `json:"dropped"`
+	MQTT            bool   `json:"mqtt_connected"`
+	OTAState        string `json:"ota_state,omitempty"`
+	UPSAttached     *bool  `json:"ups_attached,omitempty"`
+	UPSStale        *bool  `json:"ups_stale,omitempty"`
+	LastUSBReadAgeS *int64 `json:"last_usb_read_age_s,omitempty"`
+	ResetReason     int64  `json:"reset_reason,omitempty"`
+	BufferCapacity  int64  `json:"buffer_capacity"`
+	CriticalDropped int64  `json:"critical_dropped"`
+	USBReconnects   int64  `json:"usb_reconnects"`
+	WiFiReconnects  int64  `json:"wifi_reconnects"`
+	StackMinBytes   int64  `json:"stack_min_bytes"`
+	UploadHealthy   *bool  `json:"upload_healthy,omitempty"`
+	LastUploadAgeS  *int64 `json:"last_upload_age_s,omitempty"`
 }
 
 type UPSInfo struct {
@@ -74,16 +91,17 @@ type WiFiNetwork struct {
 }
 
 type Store struct {
-	mu        sync.Mutex
-	dir       string
+	mu  sync.Mutex
+	dir string
 	// EventHook, when set, is called (outside the lock) for every AddEvent.
-	EventHook func(Event) `json:"-"`
-	Devices   map[string]*Device  `json:"devices"`
-	Profiles  map[string]*Profile `json:"profiles"`
-	Rollout   string              `json:"rollout_fw"` // fleet-wide target firmware version
-	WiFi      []WiFiNetwork       `json:"wifi,omitempty"`
-	joinToken string
-	events    []Event
+	EventHook  func(Event)         `json:"-"`
+	Devices    map[string]*Device  `json:"devices"`
+	Profiles   map[string]*Profile `json:"profiles"`
+	Rollout    string              `json:"rollout_fw"` // fleet-wide target firmware version
+	WiFi       []WiFiNetwork       `json:"wifi,omitempty"`
+	joinToken  string
+	Operations operationState `json:"operations"`
+	events     []Event
 }
 
 func Open(dir string) (*Store, error) {
@@ -118,6 +136,16 @@ func Open(dir string) (*Store, error) {
 			return nil, err
 		}
 	}
+	if s.initOperations() {
+		// Older builds persisted the unconfirmed enrollment token. The hash is
+		// sufficient; remove the plaintext value during the first upgraded start.
+		s.mu.Lock()
+		err := s.persist()
+		s.mu.Unlock()
+		if err != nil {
+			return nil, err
+		}
+	}
 	return s, nil
 }
 
@@ -130,7 +158,7 @@ func (s *Store) persist() error {
 		return err
 	}
 	tmp := filepath.Join(s.dir, "registry.json.tmp")
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, filepath.Join(s.dir, "registry.json"))
@@ -142,7 +170,7 @@ func (s *Store) persistEvents() error {
 		return err
 	}
 	tmp := filepath.Join(s.dir, "events.json.tmp")
-	if err := os.WriteFile(tmp, b, 0o644); err != nil {
+	if err := os.WriteFile(tmp, b, 0o600); err != nil {
 		return err
 	}
 	return os.Rename(tmp, filepath.Join(s.dir, "events.json"))
@@ -157,12 +185,23 @@ func (s *Store) Checkin(id, name, fw, ip string, h Health, ups UPSInfo) *Device 
 		d = &Device{ID: id, CreatedAt: time.Now().UTC()}
 		s.Devices[id] = d
 	}
+	lostRecords := h.Dropped > d.Health.Dropped || h.CriticalDropped > d.Health.CriticalDropped
+	if lostRecords {
+		for i := len(s.Operations.Incidents) - 1; i >= 0; i-- {
+			incident := &s.Operations.Incidents[i]
+			if incident.Device == id && incident.EndedAt == nil {
+				incident.TelemetryGaps++
+				break
+			}
+		}
+	}
 	if name != "" {
 		d.Name = name
 	}
 	d.FW = fw
 	d.IP = ip
 	d.Health = h
+	d.HealthReportedAt = time.Now().UTC()
 	if ups.Product != "" {
 		d.UPS = ups
 	}
@@ -182,6 +221,8 @@ func (s *Store) Touch(id string) {
 
 func (s *Store) copyDevice(d *Device) *Device {
 	cp := *d
+	cp.Overrides = cloneMap(d.Overrides)
+	cp.BatteryReplacements = append([]BatteryReplacement(nil), d.BatteryReplacements...)
 	return &cp
 }
 
@@ -292,6 +333,10 @@ func (s *Store) SetRollout(version string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.Rollout = version
+	s.Operations.Rollout = RolloutStatus{Version: version, Phase: "fleet", Canaries: []string{}}
+	if version == "" {
+		s.Operations.Rollout.Phase = "idle"
+	}
 	return s.persist()
 }
 
@@ -324,6 +369,18 @@ func (s *Store) OTATarget(id string) string {
 	}
 	if d.TargetFW != "" {
 		return d.TargetFW
+	}
+	ro := s.rolloutLocked()
+	if ro.Phase == "halted" || ro.Phase == "idle" {
+		return ""
+	}
+	if ro.Phase == "canary" {
+		for _, cid := range ro.Canaries {
+			if cid == id {
+				return ro.Version
+			}
+		}
+		return ""
 	}
 	return s.Rollout
 }

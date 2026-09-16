@@ -1,6 +1,7 @@
 #include "app_cfg_json.h"
 
 #include <string.h>
+#include <math.h>
 
 static bool copy_str(const cJSON *obj, const char *key, char *dst, size_t cap)
 {
@@ -34,8 +35,38 @@ static bool copy_bool(const cJSON *obj, const char *key, bool *dst)
     return true;
 }
 
+static bool valid_config(const cJSON *root)
+{
+    if(!cJSON_IsObject(root))return false;
+    const cJSON *v;
+    cJSON_ArrayForEach(v,root){
+        const char *k=v->string; size_t cap=0; int lo=0,hi=-1; bool boolean=false;
+#define STR(key,field) if(strcmp(k,key)==0)cap=sizeof(((app_cfg_t*)0)->field)
+        STR("wifi_ssid",wifi_ssid);else STR("wifi_pass",wifi_pass);
+        else STR("hostname",hostname);else STR("device_name",device_name);
+        else STR("mqtt_uri",mqtt_uri);else STR("mqtt_user",mqtt_user);else STR("mqtt_pass",mqtt_pass);
+        else STR("ha_prefix",ha_prefix);else STR("server_url",server_url);else STR("server_token",server_token);
+        else STR("ui_pass",ui_pass);else STR("nut_user",nut_user);else STR("nut_pass",nut_pass);
+        else if(strcmp(k,"mqtt_min_interval_ms")==0){hi=60000;}
+        else if(strcmp(k,"batch_interval_s")==0){lo=5;hi=600;}
+        else if(strcmp(k,"hid_poll_ms")==0){lo=100;hi=10000;}
+        else if(strcmp(k,"upload_mode")==0){hi=2;}
+        else if(strcmp(k,"wifi_tx_dbm")==0){hi=20;}
+        else if(strcmp(k,"nut_enabled")==0 || strcmp(k,"spill_to_flash")==0){boolean=true;}
+        else return false;
+#undef STR
+        if(cap && (!cJSON_IsString(v)||strlen(v->valuestring)>=cap))return false;
+        if(hi>=0 && (!cJSON_IsNumber(v)||!isfinite(v->valuedouble)||v->valuedouble!=v->valueint||v->valueint<lo||v->valueint>hi))return false;
+        if(strcmp(k,"wifi_tx_dbm")==0 && v->valueint>0 && v->valueint<8)return false;
+        if(boolean && !cJSON_IsBool(v))return false;
+        if(strcmp(k,"hostname")==0 && (!v->valuestring[0] || strspn(v->valuestring,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")!=strlen(v->valuestring)))return false;
+    }
+    return true;
+}
+
 esp_err_t app_cfg_merge_json(const cJSON *root, app_cfg_changes_t *out)
 {
+    if(!valid_config(root))return ESP_ERR_INVALID_ARG;
     app_cfg_changes_t ch = {0};
     app_cfg_t cfg;
     app_cfg_get(&cfg);
@@ -51,6 +82,8 @@ esp_err_t app_cfg_merge_json(const cJSON *root, app_cfg_changes_t *out)
     ch.mqtt |= copy_str(root, "ha_prefix", cfg.ha_prefix, sizeof(cfg.ha_prefix));
     ch.any |= copy_str(root, "server_url", cfg.server_url, sizeof(cfg.server_url));
     ch.any |= copy_str(root, "server_token", cfg.server_token, sizeof(cfg.server_token));
+    ch.any |= copy_str(root, "nut_user", cfg.nut_user, sizeof(cfg.nut_user));
+    ch.any |= copy_str(root, "nut_pass", cfg.nut_pass, sizeof(cfg.nut_pass));
     ch.any |= copy_str(root, "ui_pass", cfg.ui_pass, sizeof(cfg.ui_pass));
     ch.any |= copy_u16(root, "mqtt_min_interval_ms", &cfg.mqtt_min_interval_ms, 0, 60000);
     ch.any |= copy_u16(root, "batch_interval_s", &cfg.batch_interval_s, 5, 600);

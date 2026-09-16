@@ -22,6 +22,10 @@
 #include "net_mqtt.h"
 #include "ota_client.h"
 #include "ups_core.h"
+#include "ups_hid.h"
+#include "app_log.h"
+#include "nvs.h"
+#include "esp_system.h"
 
 static const char *TAG = "net_stream";
 
@@ -98,7 +102,7 @@ static int upload_frame(const app_cfg_t *cfg, const ups_record_t *recs, size_t n
     hdr->version = FRAME_VERSION;
     hdr->count = (uint16_t)n;
     int64_t off = 0;
-    hdr->flags = epoch_offset(&off) ? 1 : 0;
+    hdr->flags = recs[0].ts_us >= 1700000000000000LL ? 1 : (epoch_offset(&off) ? 1 : 0);
     hdr->epoch_offset_us = off;
     memcpy(body + sizeof(frame_header_t), recs, n * sizeof(ups_record_t));
 
@@ -147,9 +151,14 @@ static bool drain_buffer(const app_cfg_t *cfg)
     while (true) {
         size_t n = ups_core_peek(recs, MAX_RECORDS_PER_FRAME);
         if (n == 0) return true;
+        ota_client_health_heartbeat();
+        // Never mix restored epoch records and this boot monotonic records.
+        bool absolute = recs[0].ts_us >= 1700000000000000LL;
+        for (size_t i=1;i<n;i++) if ((recs[i].ts_us>=1700000000000000LL)!=absolute) { n=i; break; }
 
         int acked = upload_frame(cfg, recs, n);
         if (acked < 0) {
+            ups_core_consume(0); // release the upload lease without consuming
             s_stats.uploads_failed++;
             s_stats.healthy = false;
             s_consec_fails++;
@@ -169,9 +178,13 @@ static bool drain_buffer(const app_cfg_t *cfg)
 static void upload_task(void *arg)
 {
     int backoff_ms = 1000;
-    int64_t last_flush_us = 0;
+    int64_t last_flush_us = 0, last_checkpoint_us = 0;
 
     while (true) {
+        ota_client_health_heartbeat();
+        if (esp_timer_get_time()-last_checkpoint_us >= 60000000) {
+            ups_core_checkpoint(); last_checkpoint_us=esp_timer_get_time();
+        }
         app_cfg_t cfg;
         app_cfg_get(&cfg);
 
@@ -190,7 +203,7 @@ static void upload_task(void *arg)
 
         int64_t now = esp_timer_get_time();
         size_t pending = ups_core_pending();
-        bool near_full = pending > (64 * 1024 * 3 / 4); // 75% of the PSRAM ring
+        bool near_full = pending > ups_core_capacity() * 3 / 4; // 75% of the PSRAM ring
 
         bool should_flush = false;
         if (mode == UPLOAD_MODE_REALTIME) {
@@ -219,16 +232,73 @@ static void upload_task(void *arg)
 
 // ---------- check-in: health telemetry up, config push down ----------
 
-static void apply_pushed_config(const cJSON *config)
+static esp_err_t apply_pushed_config(const cJSON *config)
 {
     app_cfg_changes_t ch;
-    if (app_cfg_merge_json(config, &ch) != ESP_OK) return;
+    esp_err_t err=app_cfg_merge_json(config, &ch);
+    if (err != ESP_OK) return err;
     ESP_LOGI(TAG, "server config applied (wifi=%d mqtt=%d)", ch.wifi, ch.mqtt);
     if (ch.mqtt) net_mqtt_apply();
     if (ch.wifi) net_wifi_apply_credentials();
     net_wifi_apply_tx_power();
+    return ESP_OK;
 }
 
+// A single durable command ledger prevents replaying side effects after resets.
+// The server delivers one command at a time until it receives a terminal result.
+static char s_command_id[65], s_command_status[16], s_command_error[96];
+static cJSON *s_command_result;
+static bool s_reboot_pending;
+static char s_config_error[96];
+static bool command_save(void)
+{
+    nvs_handle_t h; if(nvs_open("commands",NVS_READWRITE,&h)!=ESP_OK)return false;
+    cJSON *j=cJSON_CreateObject();
+    cJSON_AddStringToObject(j,"id",s_command_id); cJSON_AddStringToObject(j,"status",s_command_status);
+    cJSON_AddStringToObject(j,"error",s_command_error);
+    char *str=cJSON_PrintUnformatted(j); cJSON_Delete(j);
+    esp_err_t err=str?nvs_set_str(h,"last",str):ESP_ERR_NO_MEM;
+    if(err==ESP_OK) { err=nvs_commit(h); }
+    free(str);nvs_close(h);return err==ESP_OK;
+}
+static void command_restore(void)
+{
+    nvs_handle_t h;if(nvs_open("commands",NVS_READONLY,&h)!=ESP_OK)return;
+    char buf[256];size_t n=sizeof(buf);esp_err_t err=nvs_get_str(h,"last",buf,&n);nvs_close(h);
+    if(err!=ESP_OK)return;
+    cJSON *j=cJSON_Parse(buf);if(!j)return;
+    const cJSON *id=cJSON_GetObjectItem(j,"id"),*st=cJSON_GetObjectItem(j,"status"),*er=cJSON_GetObjectItem(j,"error");
+    if(cJSON_IsString(id))strlcpy(s_command_id,id->valuestring,sizeof(s_command_id));
+    if(cJSON_IsString(st))strlcpy(s_command_status,st->valuestring,sizeof(s_command_status));
+    if(cJSON_IsString(er))strlcpy(s_command_error,er->valuestring,sizeof(s_command_error));
+    cJSON_Delete(j);
+    if(strcmp(s_command_status,"executing")==0){strlcpy(s_command_status,"failed",sizeof(s_command_status));strlcpy(s_command_error,"Interrupted by reset; command was not repeated",sizeof(s_command_error));command_save();}
+}
+static void execute_command(const cJSON *cmd)
+{
+    const cJSON *id=cJSON_GetObjectItem(cmd,"id"),*kind=cJSON_GetObjectItem(cmd,"kind"),*args=cJSON_GetObjectItem(cmd,"args");
+    if(!cJSON_IsString(id)||!cJSON_IsString(kind)||strlen(id->valuestring)>=sizeof(s_command_id))return;
+    if(strcmp(id->valuestring,s_command_id)==0)return;
+    strlcpy(s_command_id,id->valuestring,sizeof(s_command_id));strlcpy(s_command_status,"executing",sizeof(s_command_status));s_command_error[0]=0;
+    if(!command_save()){strlcpy(s_command_status,"failed",sizeof(s_command_status));strlcpy(s_command_error,"Could not persist command ledger",sizeof(s_command_error));return;}
+    esp_err_t err=ESP_ERR_NOT_SUPPORTED;
+    cJSON_Delete(s_command_result);s_command_result=NULL;
+    if(strcmp(kind->valuestring,"self_test")==0)err=ups_hid_self_test(cJSON_IsTrue(cJSON_GetObjectItem(args,"deep")));
+    else if(strcmp(kind->valuestring,"beeper")==0){const cJSON *en=cJSON_GetObjectItem(args,"enable");err=cJSON_IsBool(en)?ups_hid_set_beeper(cJSON_IsTrue(en)):ESP_ERR_INVALID_ARG;}
+    else if(strcmp(kind->valuestring,"reboot")==0){s_reboot_pending=true;err=ESP_OK;}
+    else if(strcmp(kind->valuestring,"diagnostics")==0){
+        s_command_result=cJSON_CreateObject();char *hex=malloc(4100);
+        if(hex){ups_hid_descriptor_hex(hex,4100);cJSON_AddStringToObject(s_command_result,"descriptor_hex",hex);free(hex);}
+        cJSON_AddNumberToObject(s_command_result,"reset_reason",esp_reset_reason());
+        cJSON_AddNumberToObject(s_command_result,"heap_min",esp_get_minimum_free_heap_size());
+        // Raw logs can contain configuration/URLs: export a redacted summary.
+        cJSON_AddNumberToObject(s_command_result,"log_bytes",app_log_total());
+        cJSON_AddStringToObject(s_command_result,"logs","Log text omitted to protect credentials; use the authenticated local log viewer.");err=ESP_OK;
+    }
+    strlcpy(s_command_status,err==ESP_OK?"succeeded":"failed",sizeof(s_command_status));
+    if(err!=ESP_OK)strlcpy(s_command_error,esp_err_to_name(err),sizeof(s_command_error));
+    if(!command_save()) {s_reboot_pending=false;strlcpy(s_command_status,"failed",sizeof(s_command_status));strlcpy(s_command_error,"Result persistence failed",sizeof(s_command_error));}
+}
 static void do_checkin(const app_cfg_t *cfg, uint32_t *config_rev)
 {
     char ip[16];
@@ -238,6 +308,25 @@ static void do_checkin(const app_cfg_t *cfg, uint32_t *config_rev)
 
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "device", cfg->hostname);
+    cJSON_AddBoolToObject(root,"ups_attached",info.attached);
+    cJSON_AddBoolToObject(root,"ups_stale",ups_core_stale());
+    int64_t read=ups_core_last_read_us();
+    cJSON_AddNumberToObject(root,"last_usb_read_age_s",read?(esp_timer_get_time()-read)/1000000:-1);
+    cJSON_AddNumberToObject(root,"usb_reconnects",ups_core_reconnects());
+    cJSON_AddNumberToObject(root,"reset_reason",esp_reset_reason());
+    cJSON_AddNumberToObject(root,"buffer_capacity",ups_core_capacity());
+    cJSON_AddNumberToObject(root,"critical_dropped",ups_core_critical_dropped());
+    cJSON_AddNumberToObject(root,"stack_min_bytes",uxTaskGetStackHighWaterMark(NULL)*sizeof(StackType_t));
+    cJSON_AddBoolToObject(root,"upload_healthy",s_stats.healthy);
+    cJSON_AddNumberToObject(root,"last_upload_age_s",s_stats.last_ok_us?(esp_timer_get_time()-s_stats.last_ok_us)/1000000:-1);
+    if(s_config_error[0])cJSON_AddStringToObject(root,"config_error",s_config_error);
+    if(s_command_id[0] && strcmp(s_command_status,"executing")!=0){
+        cJSON *arr=cJSON_AddArrayToObject(root,"command_results"),*r=cJSON_CreateObject();
+        cJSON_AddStringToObject(r,"id",s_command_id);cJSON_AddStringToObject(r,"status",s_command_status);
+        if(s_command_error[0])cJSON_AddStringToObject(r,"error",s_command_error);
+        if(s_command_result)cJSON_AddItemToObject(r,"result",cJSON_Duplicate(s_command_result,true));
+        cJSON_AddItemToArray(arr,r);
+    }
     cJSON_AddStringToObject(root, "name", cfg->device_name);
     cJSON_AddStringToObject(root, "fw", esp_app_get_description()->version);
     cJSON_AddStringToObject(root, "ip", ip);
@@ -294,17 +383,27 @@ static void do_checkin(const app_cfg_t *cfg, uint32_t *config_rev)
         if (s_stats.last_http_status == 200) {
             ok = true;
             if (report_brownout) s_brownout_reported = true;
-            char resp[2048] = {0};
+            char resp[8192] = {0};
             int rlen = esp_http_client_read_response(client, resp, sizeof(resp) - 1);
             if (rlen > 0) {
                 cJSON *j = cJSON_Parse(resp);
                 if (j) {
+                    const cJSON *enroll=cJSON_GetObjectItem(j,"enrollment");
+                    const cJSON *token=cJSON_GetObjectItem(enroll,"device_token");
+                    if(cJSON_IsString(token)&&strlen(token->valuestring)<sizeof(cfg->server_token)){
+                        app_cfg_t next;app_cfg_get(&next);strlcpy(next.server_token,token->valuestring,sizeof(next.server_token));app_cfg_set(&next);
+                    }
+                    const cJSON *acks=cJSON_GetObjectItem(j,"command_acks"),*ack;
+                    cJSON_ArrayForEach(ack,acks)if(cJSON_IsString(ack)&&strcmp(ack->valuestring,s_command_id)==0 && s_reboot_pending){ups_core_checkpoint();esp_restart();}
+                    const cJSON *commands=cJSON_GetObjectItem(j,"commands");
+                    if(cJSON_IsArray(commands)&&cJSON_GetArraySize(commands)>0)execute_command(cJSON_GetArrayItem(commands,0));
                     const cJSON *rev = cJSON_GetObjectItemCaseSensitive(j, "config_rev");
                     const cJSON *config = cJSON_GetObjectItemCaseSensitive(j, "config");
                     if (cJSON_IsObject(config) && cJSON_IsNumber(rev) &&
                         (uint32_t)rev->valuedouble != *config_rev) {
-                        apply_pushed_config(config);
-                        *config_rev = (uint32_t)rev->valuedouble;
+                        esp_err_t applied=apply_pushed_config(config);
+                        if(applied==ESP_OK){*config_rev=(uint32_t)rev->valuedouble;s_config_error[0]=0;}
+                        else strlcpy(s_config_error,esp_err_to_name(applied),sizeof(s_config_error));
                     }
                     const cJSON *ota = cJSON_GetObjectItemCaseSensitive(j, "ota");
                     if (cJSON_IsObject(ota)) {
@@ -388,6 +487,7 @@ static void maybe_upload_coredump(const app_cfg_t *cfg)
 
 static void checkin_task(void *arg)
 {
+    command_restore();
     uint32_t config_rev = 0;
     bool coredump_checked = false;
     while (true) {
@@ -399,7 +499,7 @@ static void checkin_task(void *arg)
                 coredump_checked = true;
                 maybe_upload_coredump(&cfg);
             }
-            vTaskDelay(pdMS_TO_TICKS(60000));
+            vTaskDelay(pdMS_TO_TICKS(15000));
         } else {
             // Not ready yet — poll cheaply so the first check-in happens
             // seconds after WiFi/pairing come up, not a minute later.
@@ -411,8 +511,8 @@ static void checkin_task(void *arg)
 esp_err_t net_stream_start(void)
 {
     // 12 KB stacks: both tasks run TLS handshakes (mbedTLS needs ~10 KB).
-    xTaskCreate(upload_task, "ups_upload", 12288, NULL, 7, NULL);
-    xTaskCreate(checkin_task, "ups_checkin", 12288, NULL, 5, NULL);
+    if(xTaskCreate(upload_task, "ups_upload", 12288, NULL, 7, NULL)!=pdPASS)return ESP_ERR_NO_MEM;
+    if(xTaskCreate(checkin_task, "ups_checkin", 20480, NULL, 5, NULL)!=pdPASS)return ESP_ERR_NO_MEM;
     ESP_LOGI(TAG, "uploader + check-in started");
     return ESP_OK;
 }

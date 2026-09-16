@@ -44,6 +44,8 @@ typedef struct {
     uint16_t hid_poll_ms; // feature-report poll interval
 
     // Feature toggles
+    char nut_user[33];
+    char nut_pass[65];
     bool nut_enabled;     // NUT protocol server on TCP 3493
     bool spill_to_flash;  // extend outage buffer onto LittleFS
 

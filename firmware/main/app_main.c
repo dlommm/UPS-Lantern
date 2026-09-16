@@ -20,6 +20,7 @@
 #include "improv_serial.h"
 #include "ups_core.h"
 #include "ups_hid.h"
+#include "ota_client.h"
 
 static const char *TAG = "app_main";
 
@@ -88,7 +89,7 @@ void app_main(void)
 
     // All services came up: confirm this image so the bootloader won't roll
     // back to the previous OTA slot on the next reset.
-    esp_ota_mark_app_valid_cancel_rollback();
+    ESP_ERROR_CHECK(ota_client_start_probation());
 
     app_cfg_t cfg;
     app_cfg_get(&cfg);

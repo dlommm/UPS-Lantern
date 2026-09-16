@@ -7,6 +7,11 @@
 extern "C" {
 #endif
 
+// Start probation for a pending image; confirm only after sustained health.
+esp_err_t ota_client_start_probation(void);
+void ota_client_health_heartbeat(void);
+void ota_client_usb_heartbeat(void);
+
 // Start an OTA update from the given URL if `version` differs from the
 // running firmware. Runs in its own task; reboots into the new image on
 // success (rollback on boot failure is handled by the bootloader).

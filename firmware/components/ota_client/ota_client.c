@@ -9,11 +9,15 @@
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
 #include "esp_system.h"
+#include "esp_ota_ops.h"
+#include "esp_timer.h"
+#include "esp_heap_caps.h"
+#include "ups_core.h"
 
 static const char *TAG = "ota_client";
 
 static volatile bool s_in_progress;
-static const char *s_state = "idle";
+static const char * volatile s_state = "idle";
 static char s_url[192];
 
 static void ota_task(void *arg)
@@ -46,7 +50,7 @@ static void ota_task(void *arg)
 esp_err_t ota_client_maybe_update(const char *version, const char *url)
 {
     if (!version || !url || !url[0]) return ESP_ERR_INVALID_ARG;
-    if (s_in_progress) return ESP_ERR_INVALID_STATE;
+    if (s_in_progress || strcmp(s_state,"probation")==0) return ESP_ERR_INVALID_STATE;
     if (strcmp(version, esp_app_get_description()->version) == 0) return ESP_OK;
 
     strlcpy(s_url, url, sizeof(s_url));
@@ -60,3 +64,32 @@ esp_err_t ota_client_maybe_update(const char *version, const char *url)
 
 bool ota_client_in_progress(void) { return s_in_progress; }
 const char *ota_client_state(void) { return s_state; }
+
+static volatile uint32_t s_heartbeat,s_usb_heartbeat;
+void ota_client_health_heartbeat(void) { s_heartbeat=(uint32_t)(esp_timer_get_time()/1000000); }
+void ota_client_usb_heartbeat(void) { s_usb_heartbeat=(uint32_t)(esp_timer_get_time()/1000000); }
+static void probation_task(void *arg)
+{
+    int64_t start=esp_timer_get_time();
+    bool healthy=true;
+    while (esp_timer_get_time()-start < 120000000) {
+        vTaskDelay(pdMS_TO_TICKS(5000));
+        uint32_t now=(uint32_t)(esp_timer_get_time()/1000000);
+        if (!heap_caps_check_integrity_all(false) || esp_get_free_heap_size()<12000) healthy=false;
+        if (now>30 && (now-s_heartbeat>30 || now-s_usb_heartbeat>30)) healthy=false;
+        ups_info_t info;ups_core_get_info(&info);
+        if(now>60 && info.attached && ups_core_stale())healthy=false;
+    }
+    if (healthy && esp_ota_mark_app_valid_cancel_rollback()==ESP_OK) s_state="valid";
+    else { s_state="failed"; esp_ota_mark_app_invalid_rollback_and_reboot(); }
+    vTaskDelete(NULL);
+}
+esp_err_t ota_client_start_probation(void)
+{
+    esp_ota_img_states_t state;
+    if (esp_ota_get_state_partition(esp_ota_get_running_partition(),&state)!=ESP_OK || state!=ESP_OTA_IMG_PENDING_VERIFY) {
+        s_state="valid"; return ESP_OK;
+    }
+    s_state="probation";
+    return xTaskCreate(probation_task,"ota_health",4096,NULL,5,NULL)==pdPASS ? ESP_OK : ESP_ERR_NO_MEM;
+}

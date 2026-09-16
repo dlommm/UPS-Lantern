@@ -97,6 +97,5 @@ func main() {
 	}()
 
 	log.Printf("upsmond listening on %s (data=%s, vm=%s)", addr, dataDir, vmURL)
-	log.Printf("device join token: %s", st.JoinToken())
 	log.Fatal(http.ListenAndServe(addr, srv.Mux))
 }

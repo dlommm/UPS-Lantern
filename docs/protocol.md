@@ -1,7 +1,14 @@
 # Device ↔ Server protocol
 
-All device traffic is HTTP to the fleet server, authenticated with
-`Authorization: Bearer <join-token>` and identified by `X-Device-Id: <hostname>`.
+All device traffic is HTTP to the fleet server and identified by `X-Device-Id`
+(or the matching `device` field for check-ins). New devices start with
+`Authorization: Bearer <join-token>`. On the first authorized check-in the
+server returns a random `enrollment.device_token`; the device stores it in NVS
+before using it on the next check-in. That request confirms enrollment and
+disables the shared join token for that device ID. Credentials are stored
+server-side as hashes, bound to one device ID, and can be revoked. Existing
+devices migrate on their next check-in. Revoked devices require explicit
+re-enrollment from the admin UI and a fresh pairing step.
 
 ## POST /api/v1/ingest — high-resolution change records
 
@@ -47,26 +54,55 @@ relative spacing.
 
 Stored in VictoriaMetrics as `ups_<metric>{device="<id>"}` with ms timestamps.
 
-## POST /api/v1/checkin — health up, config/OTA down (every 60 s)
+## POST /api/v1/checkin — health up, config/OTA down (every 15 s)
 
-Request JSON: `device`, `name`, `fw`, `ip`, `uptime_s`, `heap_free`, `rssi`,
-`buffered`, `dropped`, `config_rev`, `mqtt_connected`, `ota_state`,
-optional `ups {vendor, product, serial}`.
+Request JSON includes `device`, `name`, `fw`, `ip`, `uptime_s`, `heap_free`,
+`rssi`, `buffered`, `dropped`, `config_rev`, `mqtt_connected`, and `ota_state`.
+Optional health fields include `ups_attached`, `ups_stale`,
+`last_usb_read_age_s`, `usb_reconnects`, `reset_reason`, `buffer_capacity`,
+`critical_dropped`, `stack_min_bytes`, `upload_healthy`, and
+`last_upload_age_s`; also `config_error`, `command_results`, `brownout`, and
+`ups {vendor, product, serial}`. Health report time is tracked separately from
+last-seen time so telemetry uploads cannot make an old diagnostic snapshot look
+fresh.
 
 Response JSON (all fields optional):
 
 ```json
 {
+  "enrollment": { "device_token": "..." },
   "config": { "mqtt_uri": "...", "upload_mode": 0 },
   "config_rev": 7,
+  "commands": [{ "id": "...", "kind": "self_test", "args": { "deep": false } }],
+  "command_acks": ["..."],
   "ota": { "version": "0.2.0", "url": "http://server:8080/firmware/0.2.0/ups_monitor.bin" }
 }
 ```
 
 `config` is present only when `config_rev` differs from what the device
-reported — the device merges it (same keys as its own `/api/v1/config` API)
-and remembers the new revision. `ota` is present when the device's firmware
-differs from its target version.
+reported — the device validates and applies it, then reports the applied
+revision or `config_error` on a later check-in. OTA is issued only to eligible
+devices in the rollout phase; canaries must report target firmware as `valid`
+before promotion. A failed, rolled-back, timed-out, or lost canary halts the
+rollout.
+
+Commands are delivered one at a time and retried until a terminal result is
+acknowledged. Commands expire after 15 minutes. Firmware records the command ID
+and execution status in NVS before performing side effects, so a reset does not
+repeat a self-test or beeper command. Admin command endpoints are under
+`/api/v1/admin/devices/{id}/commands`; local browser controls never connect
+directly to a device IP.
+
+## Simulator
+
+The hardware-free CLI sends timestamped fixture traces to check-in and ingest:
+
+```sh
+cd server
+go run ./cmd/upsim -server http://upsmond:8080 -token <join-token> -device ups-lab -scenario outage
+```
+
+Scenarios are `normal`, `outage`, `low-battery`, and `recovery`.
 
 ## MQTT topics (device → broker)
 

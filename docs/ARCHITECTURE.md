@@ -115,10 +115,10 @@ The device exposes the UPS over the **Network UPS Tools protocol** (TCP 3493, re
 
 Single Go binary `upsmond` (chi router, `go:embed` web UI) + VictoriaMetrics container.
 
-- **Device registry** (SQLite in a volume): device ID, pairing token, name, UPS model, fw version, last-seen, config, group membership.
+- **Device registry** (atomically replaced JSON in a volume): device ID, hashed per-device credential, name, UPS model, firmware version, last-seen, config, group membership, commands, rollouts, and incident summaries.
 - **Ingest**: decodes uploads → writes to VictoriaMetrics via its import API. Full-resolution series like `ups_output_watts{device="..."}` with ms timestamps. Device health telemetry (heap, RSSI, uptime, reconnect counts) stored alongside.
-- **Fleet config management**: **config profiles/templates** assignable to device groups; push changes in **bulk (group/all) or per-device**, with per-device overrides layered on top of the profile. Delivery via MQTT command topic (instant) with check-in fallback; audit log of who changed what, when, and diff view before applying.
-- **Fleet UI**: device grid with live status (from MQTT subscribe), per-device dashboards (uPlot charts querying VM through the Go API — zoom into sub-second detail), event timeline (outages with durations, transfers, self-tests, brownouts), battery-health trend view (runtime-vs-load degradation with "replace soon" advisories), OTA rollout screen (upload firmware, **staged canary → all rollouts, auto-halt + rollback on crash-loop reports**, per-device pinning), crash-report viewer (decoded coredumps).
+- **Fleet config management**: config profiles/templates assignable per device, with per-device overrides layered on top. Delivery and acknowledgment use the authenticated 15-second check-in; the UI previews the effective diff before applying.
+- **Fleet UI**: device grid and per-device component freshness, per-device dashboards (uPlot charts querying VM through the Go API — zoom into sub-second detail), event timeline and grouped outage reports, battery-health trend view (runtime compared at similar loads, confidence and replacement history), OTA rollout screen (upload firmware, staged canary promotion after confirmed health, automatic halt on canary failure), and crash-report viewer.
 - **Alerting**: rules on power events, device-offline, battery degradation, buffer overflow → **webhooks, ntfy, Pushover, Telegram, email**, plus everything already flows to HA via MQTT for automation there.
 - **Energy**: kWh accumulation per device (also exposed to HA's Energy dashboard via a `total_increasing` sensor).
 - **MQTT**: server subscribes to the same broker as HA (configurable; docker-compose optionally bundles Mosquitto for non-HA-broker setups).
@@ -144,13 +144,15 @@ Built and verified:
 - ✅ M1 — scaffold, NVS config, WiFi manager (STA + rescue AP + captive portal DNS), device web UI, mDNS, SNTP. `idf.py build` clean.
 - ✅ M2 — USB host HID Power Device driver: descriptor parser with PDC collection context, generic mapping + vendor quirk layer (APC/CyberPower/Eaton/Tripp Lite VIDs), interrupt + feature-report polling, derived watts (load × nominal), raw-descriptor inspector endpoint. *(Needs real-UPS validation on hardware.)*
 - ✅ M3 — MQTT + HA discovery (sensors, binary sensors, availability LWT), instant flag publishing, per-sensor rate limiting, broker settings hot-reload.
-- ✅ M4 — PSRAM reliability ring buffer (decimate-not-OOM), realtime/batched/auto upload with ack/retransmit, offline timestamp reconciliation, 60 s check-in with server config push + OTA trigger.
+- ✅ M4 — PSRAM reliability ring buffer (decimate-not-OOM), realtime/batched/auto upload with ack/retransmit, offline timestamp reconciliation, 15 s check-in with server config push + OTA trigger.
 - ✅ M5 — Go server: ingest → VictoriaMetrics, device registry (JSON store), profiles + per-device overrides with rev-based push, events timeline via MQTT watcher, fleet dashboard (uPlot charts incl. sub-second export), firmware upload/rollout/pinning, Dockerfile + compose + Unraid template. `go test ./...` green; **E2E verified in Docker: synthetic frame → ingest → VM → dashboard query returns 250 ms-spaced samples.**
 - ✅ M6 (core) — OTA client (esp_https_ota, A/B + bootloader rollback + boot confirmation), ESP Web Tools flasher page (bundled locally) with Improv WiFi serial provisioning on-device and browser-side auto-pairing (reads device IP over serial, pushes server URL + join token via CORS-enabled device API). `scripts/publish-firmware.sh` publishes builds.
 
 - ✅ M7 (v0.1.9, validated on a live CyberPower CP1500PFCLCDa) — energy Wh integration (NVS-persisted, HA total_increasing), self-test + beeper controls (device UI / fleet UI / HA button+switch), coredump upload to the server with admin download UI, alerting channels (webhook/ntfy/Pushover/Telegram) with test button, server-side offline/online detection, battery-health (runtime) + energy charts, remote log rings on device and server.
 
-Still open: spill-to-flash, staged canary rollouts with crash-loop auto-halt, per-device tokens (currently one shared join token), device UI SSE (currently 2 s polling), NUT server hardening (read-only subset, no auth), email alerting (SMTP).
+Implemented after v0.1.9: read-age based UPS/NUT stale handling and optional NUT authentication; critical-event-aware bounded buffering, upload-prefix leasing, and optional timestamped flash history checkpoints; OTA probation health checks; per-device credentials migrated from the join token; check-in command delivery/result acknowledgements; configuration preview and applied revision reporting; canary rollout halt/promotion controls; durable alert rules and delivery retries/history; timestamp-derived outage incidents; load-aware battery trends and replacement records; redacted support bundles; and `server/cmd/upsim` for hardware-free test traces.
+
+Still open: device-local SSE (currently 2 s polling), email alerting (SMTP), full NUT command coverage/authentication interoperability validation, and on-hardware fault-injection checks. Flash history is a bounded checkpoint/recovery buffer, not an unlimited spill filesystem; it is optional and writes at a limited cadence.
 
 ## Verification
 

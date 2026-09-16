@@ -366,3 +366,15 @@ button.btn:not(.ghost):not(.danger) { color: var(--accent); border-color: var(--
 @media (max-width: 720px) { .alerts-grid { grid-template-columns: 1fr; } }
 .grid-3 { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
 .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+
+/* Reliability workflows retain the console spacing on narrow displays. */
+.action-row{display:flex;align-items:flex-end;gap:10px;flex-wrap:wrap;margin:12px 0}
+.action-row label,.grid-4>label{display:flex;flex-direction:column;gap:5px;font-size:12px;flex:1;min-width:160px}
+.config-diff{display:flex;gap:16px;flex-wrap:wrap;padding:8px 0;border-bottom:1px solid var(--line-soft);overflow-wrap:anywhere}
+#healthGrid,#measGrid{grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin-top:12px}
+#commandList .timeline-row,#deliveryHistory .timeline-row{display:flex;gap:14px;flex-wrap:wrap;overflow-wrap:anywhere}
+#alertRulesEditor{width:100%;min-height:140px;font-family:monospace}
+#incidentChart{margin:12px 0;min-width:0;overflow:hidden}
+button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid var(--accent-light,#b2a4ff);outline-offset:3px}
+button:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:720px){.action-row>*{max-width:100%}.config-diff{flex-direction:column;gap:4px}#detCharts{grid-template-columns:1fr}#healthGrid,#measGrid{grid-template-columns:repeat(2,minmax(0,1fr))}}

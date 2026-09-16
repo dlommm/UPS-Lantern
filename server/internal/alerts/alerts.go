@@ -17,6 +17,7 @@ import (
 )
 
 type Config struct {
+	Rules         []Rule `json:"rules,omitempty"`
 	WebhookURL    string `json:"webhook_url"`
 	NtfyURL       string `json:"ntfy_url"` // full topic URL, e.g. https://ntfy.sh/my-ups
 	PushoverToken string `json:"pushover_token"`
@@ -33,20 +34,32 @@ var alertKinds = map[string]bool{
 }
 
 type Notifier struct {
-	mu   sync.Mutex
-	cfg  Config
-	path string
-	http *http.Client
+	mu        sync.Mutex
+	cfg       Config
+	path      string
+	http      *http.Client
+	history   []Delivery
+	queuePath string
+	dispatch  sync.Mutex
+	wake      chan struct{}
+	stop      chan struct{}
+	closeOnce sync.Once
 }
 
 func New(dataDir string) *Notifier {
 	n := &Notifier{
-		path: filepath.Join(dataDir, "alerts.json"),
+		path:      filepath.Join(dataDir, "alerts.json"),
+		queuePath: filepath.Join(dataDir, "alert-deliveries.json"),
+		wake:      make(chan struct{}, 1), stop: make(chan struct{}), history: []Delivery{},
 		http: &http.Client{Timeout: 15 * time.Second},
 	}
 	if b, err := os.ReadFile(n.path); err == nil {
 		json.Unmarshal(b, &n.cfg)
 	}
+	if b, err := os.ReadFile(n.queuePath); err == nil {
+		_ = json.Unmarshal(b, &n.history)
+	}
+	go n.run()
 	return n
 }
 
@@ -57,22 +70,22 @@ func (n *Notifier) Config() Config {
 }
 
 func (n *Notifier) SetConfig(c Config) error {
-	n.mu.Lock()
-	n.cfg = c
-	n.mu.Unlock()
+	for _, r := range c.Rules {
+		if r.DelaySeconds < 0 || r.DelaySeconds > 86400 || r.DedupSeconds < 0 || r.DedupSeconds > 604800 {
+			return fmt.Errorf("alert delay must be 0–86400 seconds and deduplication 0–604800 seconds")
+		}
+	}
 	b, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(n.path, b, 0o600)
-}
-
-// Notify sends an event to all configured channels (async, best-effort).
-func (n *Notifier) Notify(device, kind, detail string) {
-	if !alertKinds[kind] {
-		return
+	n.mu.Lock()
+	defer n.mu.Unlock()
+	if err := atomicWrite(n.path, b); err != nil {
+		return err
 	}
-	go n.send(device, kind, detail)
+	n.cfg = c
+	return nil
 }
 
 // Test fires a synthetic notification and returns per-channel results.
@@ -81,6 +94,10 @@ func (n *Notifier) Test() map[string]string {
 }
 
 func (n *Notifier) send(device, kind, detail string) map[string]string {
+	return n.sendChannels(device, kind, detail, nil)
+}
+
+func (n *Notifier) sendChannels(device, kind, detail string, only map[string]bool) map[string]string {
 	cfg := n.Config()
 	title := fmt.Sprintf("UPS %s: %s", device, strings.ReplaceAll(kind, "_", " "))
 	msg := title
@@ -97,24 +114,24 @@ func (n *Notifier) send(device, kind, detail string) map[string]string {
 		}
 	}
 
-	if cfg.WebhookURL != "" {
+	if cfg.WebhookURL != "" && (only == nil || only["webhook"]) {
 		body, _ := json.Marshal(map[string]string{
 			"device": device, "kind": kind, "detail": detail,
 			"ts": time.Now().UTC().Format(time.RFC3339),
 		})
 		record("webhook", n.post(cfg.WebhookURL, "application/json", body, nil))
 	}
-	if cfg.NtfyURL != "" {
+	if cfg.NtfyURL != "" && (only == nil || only["ntfy"]) {
 		record("ntfy", n.post(cfg.NtfyURL, "text/plain", []byte(msg),
 			map[string]string{"Title": title, "Tags": "zap"}))
 	}
-	if cfg.PushoverToken != "" && cfg.PushoverUser != "" {
+	if cfg.PushoverToken != "" && cfg.PushoverUser != "" && (only == nil || only["pushover"]) {
 		form := url.Values{"token": {cfg.PushoverToken}, "user": {cfg.PushoverUser},
 			"title": {title}, "message": {msg}}
 		record("pushover", n.post("https://api.pushover.net/1/messages.json",
 			"application/x-www-form-urlencoded", []byte(form.Encode()), nil))
 	}
-	if cfg.TelegramToken != "" && cfg.TelegramChat != "" {
+	if cfg.TelegramToken != "" && cfg.TelegramChat != "" && (only == nil || only["telegram"]) {
 		form := url.Values{"chat_id": {cfg.TelegramChat}, "text": {msg}}
 		record("telegram", n.post(
 			"https://api.telegram.org/bot"+cfg.TelegramToken+"/sendMessage",
@@ -134,7 +151,7 @@ func (n *Notifier) post(u, ctype string, body []byte, headers map[string]string)
 	}
 	resp, err := n.http.Do(req)
 	if err != nil {
-		return err
+		return fmt.Errorf("notification request failed")
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
