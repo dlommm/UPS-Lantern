@@ -28,6 +28,7 @@ function ago(iso) {
   if (s < 172800) return Math.round(s / 3600) + ' h';
   return Math.round(s / 86400) + ' d';
 }
+const agoPhrase = iso => { const value = ago(iso); return value === 'just now' || value === '–' ? value : value + ' ago'; };
 function fmtUptime(s) {
   if (s == null) return '–';
   if (s < 3600) return Math.floor(s / 60) + ' m';
@@ -44,11 +45,11 @@ const mb = v => v == null ? '–' : Math.round(v / 104857.6) / 10 + ' MB';
 const r1 = v => Math.round(v * 10) / 10;
 
 const name = d => d.name || d.id;
-const live = (d, f) => Reliability.freshness(d) === 'fresh' && d.live && d.live[f] !== undefined ? d.live[f] : null;
+const live = (d, f) => ['fresh','legacy'].includes(Reliability.freshness(d)) && d.live && d.live[f] !== undefined ? d.live[f] : null;
 // online / onbatt / offline
 function statusOf(d) {
   const health = Reliability.freshness(d);
-  if (health !== 'fresh') return health;
+  if (health !== 'fresh' && health !== 'legacy') return health;
   return live(d, 'ac_present') === 0 ? 'onbatt' : live(d, 'ac_present') === 1 ? 'online' : 'unknown';
 }
 
@@ -303,7 +304,7 @@ function paintFleet() {
           <span style="font-size:13.5px;font-weight:600">${esc(name(d))}</span>
           <span class="tag tag-bad">OFFLINE</span></div>
         <div style="font-size:11.5px;color:var(--text-2);margin-top:3px">
-          Last seen ${ago(d.last_seen)} ago · fw ${esc(d.fw || '–')} · last RSSI ${d.health?.rssi ? d.health.rssi + ' dBm' : '–'}</div>
+          Last seen ${agoPhrase(d.last_seen)} · fw ${esc(d.fw || '–')} · last RSSI ${d.health?.rssi ? d.health.rssi + ' dBm' : '–'}</div>
       </div>
       <div style="margin-left:auto;flex:none">
         <button class="btn btn-ghost" onclick="navigate('fleet','${esc(d.id)}')">Troubleshoot</button>
@@ -354,7 +355,7 @@ function paintFleet() {
         <div style="font-size:10px;color:var(--dim)">${esc(d.ups?.product || '–')}</div></div>
       <div style="margin-left:auto;text-align:right">
         <div style="font-size:12.5px${st === 'offline' ? ';color:var(--bad-text)' : ''}">${st === 'offline' ? 'offline' : (w != null ? Math.round(w) + ' W' : '–')}</div>
-        <div style="font-size:10px;color:var(--dim)">${st === 'offline' ? ago(d.last_seen) + ' ago' :
+        <div style="font-size:10px;color:var(--dim)">${st === 'offline' ? agoPhrase(d.last_seen) :
           `load ${load != null ? Math.round(load) + '%' : '–'} · batt ${batt != null ? Math.round(batt) + '%' : '–'}`}</div>
       </div></div>`;
   }).join('');
@@ -422,19 +423,21 @@ async function renderDevice() {
       info = await api(path);
       if (!$('healthGrid') || state.deviceId !== id) return;
       const row = state.devices.find(x=>x.id===id) || info.device, h = row.health || {}, fresh = Reliability.freshness(row);
-      $('devTag').innerHTML=`<span class="tag ${fresh==='fresh'?'tag-ok':'tag-warn'}">${esc(statusOf(row).toUpperCase())}</span>`;
-      $('measAge').textContent=`ESP32 check-in ${ago(row.last_seen)} ago · UPS data ${fresh} · successful USB read ${h.last_usb_read_age_s == null ? 'not reported' : fmtUptime(h.last_usb_read_age_s) + ' before check-in'}`;
-      $('healthGrid').innerHTML=[['ESP32',row.online?'reachable':'offline'],['UPS',fresh],['MQTT',h.mqtt_connected?'connected':'disconnected'],['History upload',h.upload_healthy===true?'healthy':h.upload_healthy===false?'waiting / failed':'unknown'],['Last upload age',h.last_upload_age_s==null?'unknown':fmtUptime(h.last_upload_age_s)],['Firmware',row.fw],['OTA',h.ota_state || 'not reported'],['Reset reason',h.reset_reason],['USB reconnects',h.usb_reconnects],['Buffer',`${h.buffered ?? '–'} / ${h.buffer_capacity ?? '–'}`],['Critical records dropped',h.critical_dropped],['Stack headroom',h.stack_min_bytes==null?'unknown':h.stack_min_bytes+' B'],['Free heap',kb(h.heap_free)],['Wi-Fi RSSI',h.rssi==null?'unknown':h.rssi+' dBm']].map(([l,v])=>cell(l,v)).join('');
+      const modernHealth = fresh !== 'legacy';
+      $('devTag').innerHTML=`<span class="tag ${['fresh','legacy'].includes(fresh)?'tag-ok':'tag-warn'}">${esc(statusOf(row).toUpperCase())}</span>`;
+      $('measAge').textContent=`ESP32 check-in ${agoPhrase(row.last_seen)} · UPS data ${fresh==='legacy'?'available (legacy health schema)':fresh} · successful USB read ${h.last_usb_read_age_s == null ? 'not reported' : fmtUptime(h.last_usb_read_age_s) + ' before check-in'}`;
+      $('healthGrid').innerHTML=[['ESP32',row.online?'reachable':'offline'],['UPS',fresh==='legacy'?'legacy telemetry':fresh],['MQTT',h.mqtt_connected?'connected':'disconnected'],['History upload',h.upload_healthy===true?'healthy':h.upload_healthy===false?'waiting / failed':'unknown'],['Last upload age',h.last_upload_age_s==null?'unknown':fmtUptime(h.last_upload_age_s)],['Firmware',row.fw],['OTA',h.ota_state || 'not reported'],['Reset reason',h.reset_reason || 'not reported'],['USB reconnects',modernHealth?h.usb_reconnects:'not reported'],['Buffer',h.buffer_capacity>0?`${h.buffered ?? '–'} / ${h.buffer_capacity}`:`${h.buffered ?? '–'} / unknown`],['Critical records dropped',modernHealth?h.critical_dropped:'not reported'],['Stack headroom',h.stack_min_bytes>0?h.stack_min_bytes+' B':'unknown'],['Free heap',kb(h.heap_free)],['Wi-Fi RSSI',h.rssi==null?'unknown':h.rssi+' dBm']].map(([l,v])=>cell(l,v)).join('');
       $('measGrid').innerHTML=[['input_voltage','Input voltage','V'],['output_watts','Output power','W'],['load_percent','Load','%'],['battery_percent','Battery charge','%'],['runtime_seconds','Runtime','s'],['battery_voltage','Battery voltage','V']].map(([f,l,u])=>cell(l,live(row,f)==null?'Unavailable':r1(live(row,f))+' '+u)).join('');
       const nutOn = info.effective_config?.nut_enabled;
-      $('nutBox').textContent = nutOn
+      $('nutBox').textContent = nutOn === true
         ? `Serving read-only NUT on TCP 3493 at ${d.ip || 'the device LAN address'}. Configure your UPS monitor to use ${id}@${d.ip || 'device-ip'}; authentication ${info.effective_config?.nut_pass ? 'is enabled' : 'is not configured'}.`
-        : 'NUT is disabled. Enable it in the effective device configuration to let Unraid, Proxmox, or a NAS read UPS status.';
+        : nutOn === false ? 'NUT is disabled by fleet configuration.' : 'NUT is using the device-local setting; its state is not reported by this firmware.';
       $('configAck').textContent=`Desired revision ${info.config_rev} · reported applied revision ${info.device.applied_config_rev ?? 'unknown'}${info.device.config_error ? ' · '+info.device.config_error : ''}`;
       $('credentialState').textContent='Credential: '+(info.device.credential_state || 'legacy enrollment');
       $('batteryHistory').textContent=(info.device.battery_replacements || []).map(x=>(x.installed_at || '')+' '+(x.note || '')).join(' · ');
       const commands = await api(path+'/commands');
-      if ($('commandList') && state.deviceId===id) $('commandList').innerHTML=(commands || []).slice(-10).reverse().map(x=>`<div class="timeline-row"><span>${esc(x.kind)}</span><strong>${esc(x.state || x.status)}</strong><span>${esc(typeof x.result === 'object' ? JSON.stringify(x.result) : x.result || x.error || '')}</span></div>`).join('') || 'No commands queued.';
+      ['devTest','beepOn','beepOff','devDiag'].forEach(key=>$(key).disabled=!modernHealth);
+      if ($('commandList') && state.deviceId===id) $('commandList').innerHTML=!modernHealth ? 'Update this device firmware to enable acknowledged remote commands.' : (commands || []).slice(-10).reverse().map(x=>`<div class="timeline-row"><span>${esc(x.kind)}</span><strong>${esc(x.state || x.status)}</strong><span>${esc(typeof x.result === 'object' ? JSON.stringify(x.result) : x.result || x.error || '')}</span></div>`).join('') || 'No commands queued.';
     } catch(e) { if ($('measAge')) $('measAge').textContent='Server unavailable — displayed diagnostics may be stale.'; }
   }
   async function command(kind,args={}) {
@@ -611,7 +614,7 @@ async function drawAnalytics() {
         <div style="display:flex;align-items:baseline"><span style="font-size:11.5px;font-weight:600">${esc(name(r.d))}</span>
           <span style="margin-left:auto;font-size:13px;font-weight:600">—</span></div>
         <div style="height:26px;display:flex;align-items:center;font-size:9.5px;color:var(--faint)">no data${st === 'offline' ? ' · offline ' + ago(r.d.last_seen) : ''}</div>
-        <div style="font-size:9.5px;color:var(--faint)">last seen ${ago(r.d.last_seen)} ago</div></div>`;
+        <div style="font-size:9.5px;color:var(--faint)">last seen ${agoPhrase(r.d.last_seen)}</div></div>`;
     }
     const ys = downsample(r.s.ys, 60);
     const avg = r.s.ys.reduce((a, b) => a + b, 0) / r.s.ys.length;
@@ -1133,8 +1136,8 @@ async function renderFirmware() {
     const eligible = state.devices.filter(d => !d.target_fw && (rollout.phase !== 'canary' || (rollout.canaries || []).includes(d.id)));
     const pinned = state.devices.filter(d => d.target_fw && d.target_fw !== target);
     const offline = eligible.filter(d => !d.online && d.fw !== target);
-    const done = eligible.filter(d => d.fw === target && d.health?.ota_state === 'valid');
-    const updating = eligible.filter(d => d.online && (d.fw !== target || d.health?.ota_state !== 'valid'));
+    const done = eligible.filter(d => d.fw === target && (rollout.phase !== 'canary' || d.health?.ota_state === 'valid'));
+    const updating = eligible.filter(d => d.online && !done.includes(d));
     const pct = eligible.length ? Math.round(done.length / eligible.length * 100) : 0;
     $('roTitle').textContent = `Rollout — ${target} · ${rollout.phase}`;
     const notes = [
@@ -1238,7 +1241,7 @@ async function renderAdd() {
   await loadDevices();
   const last = [...state.devices].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
   $('lastAdded').innerHTML = last
-    ? `Last added: <b style="color:var(--chip-text);font-weight:500">${esc(name(last))}</b> · ${ago(last.created_at)} ago`
+    ? `Last added: <b style="color:var(--chip-text);font-weight:500">${esc(name(last))}</b> · ${agoPhrase(last.created_at)}`
     : 'No devices added yet — this will be your first.';
 
   let nets = await api('wifi').catch(() => []);

@@ -241,3 +241,28 @@ func TestSupportBundleRedactsSecretsAndConfigPreviewIncludesPins(t *testing.T) {
 		t.Fatal("support bundle leaked a secret")
 	}
 }
+
+func TestCheckinSnapshotPopulatesCurrentValues(t *testing.T) {
+	srv, st, _ := testServer(t)
+	body := []byte(`{"device":"ups-snapshot","fw":"0.3.0","state":{"ac_present":1,"output_watts":187}}`)
+	req := httptest.NewRequest("POST", "/api/v1/checkin", bytes.NewReader(body))
+	req.Header.Set("Authorization", "Bearer "+st.JoinToken())
+	w := httptest.NewRecorder()
+	srv.Mux.ServeHTTP(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("checkin: %d %s", w.Code, w.Body)
+	}
+	req = httptest.NewRequest("GET", "/api/v1/admin/devices", nil)
+	w = httptest.NewRecorder()
+	srv.Mux.ServeHTTP(w, req)
+	var devices []struct {
+		ID   string             `json:"id"`
+		Live map[string]float64 `json:"live"`
+	}
+	if err := json.Unmarshal(w.Body.Bytes(), &devices); err != nil {
+		t.Fatal(err)
+	}
+	if len(devices) != 1 || devices[0].ID != "ups-snapshot" || devices[0].Live["output_watts"] != 187 {
+		t.Fatalf("snapshot missing from device response: %+v", devices)
+	}
+}

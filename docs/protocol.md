@@ -62,7 +62,10 @@ Optional health fields include `ups_attached`, `ups_stale`,
 `last_usb_read_age_s`, `usb_reconnects`, `reset_reason`, `buffer_capacity`,
 `critical_dropped`, `stack_min_bytes`, `upload_healthy`, and
 `last_upload_age_s`; also `config_error`, `command_results`, `brownout`, and
-`ups {vendor, product, serial}`. Health report time is tracked separately from
+`ups {vendor, product, serial}`. The `state` object contains the latest value
+for every currently readable UPS field; it restores current dashboard values
+after a server restart without creating synthetic historical transitions.
+Health report time is tracked separately from
 last-seen time so telemetry uploads cannot make an old diagnostic snapshot look
 fresh.
 

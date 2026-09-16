@@ -40,26 +40,27 @@ type Device struct {
 }
 
 type Health struct {
-	UptimeS         int64  `json:"uptime_s"`
-	HeapFree        int64  `json:"heap_free"`
-	RSSI            int    `json:"rssi"`
-	TXDbm           int    `json:"tx_dbm,omitempty"`
-	TXAuto          bool   `json:"tx_auto,omitempty"`
-	Buffered        int64  `json:"buffered"`
-	Dropped         int64  `json:"dropped"`
-	MQTT            bool   `json:"mqtt_connected"`
-	OTAState        string `json:"ota_state,omitempty"`
-	UPSAttached     *bool  `json:"ups_attached,omitempty"`
-	UPSStale        *bool  `json:"ups_stale,omitempty"`
-	LastUSBReadAgeS *int64 `json:"last_usb_read_age_s,omitempty"`
-	ResetReason     int64  `json:"reset_reason,omitempty"`
-	BufferCapacity  int64  `json:"buffer_capacity"`
-	CriticalDropped int64  `json:"critical_dropped"`
-	USBReconnects   int64  `json:"usb_reconnects"`
-	WiFiReconnects  int64  `json:"wifi_reconnects"`
-	StackMinBytes   int64  `json:"stack_min_bytes"`
-	UploadHealthy   *bool  `json:"upload_healthy,omitempty"`
-	LastUploadAgeS  *int64 `json:"last_upload_age_s,omitempty"`
+	UptimeS         int64              `json:"uptime_s"`
+	HeapFree        int64              `json:"heap_free"`
+	RSSI            int                `json:"rssi"`
+	TXDbm           int                `json:"tx_dbm,omitempty"`
+	TXAuto          bool               `json:"tx_auto,omitempty"`
+	Buffered        int64              `json:"buffered"`
+	Dropped         int64              `json:"dropped"`
+	MQTT            bool               `json:"mqtt_connected"`
+	OTAState        string             `json:"ota_state,omitempty"`
+	UPSAttached     *bool              `json:"ups_attached,omitempty"`
+	UPSStale        *bool              `json:"ups_stale,omitempty"`
+	LastUSBReadAgeS *int64             `json:"last_usb_read_age_s,omitempty"`
+	ResetReason     int64              `json:"reset_reason,omitempty"`
+	BufferCapacity  int64              `json:"buffer_capacity"`
+	CriticalDropped int64              `json:"critical_dropped"`
+	USBReconnects   int64              `json:"usb_reconnects"`
+	WiFiReconnects  int64              `json:"wifi_reconnects"`
+	StackMinBytes   int64              `json:"stack_min_bytes"`
+	UploadHealthy   *bool              `json:"upload_healthy,omitempty"`
+	LastUploadAgeS  *int64             `json:"last_upload_age_s,omitempty"`
+	Readings        map[string]float64 `json:"state,omitempty"`
 }
 
 type UPSInfo struct {
@@ -223,6 +224,12 @@ func (s *Store) copyDevice(d *Device) *Device {
 	cp := *d
 	cp.Overrides = cloneMap(d.Overrides)
 	cp.BatteryReplacements = append([]BatteryReplacement(nil), d.BatteryReplacements...)
+	if d.Health.Readings != nil {
+		cp.Health.Readings = make(map[string]float64, len(d.Health.Readings))
+		for key, value := range d.Health.Readings {
+			cp.Health.Readings[key] = value
+		}
+	}
 	return &cp
 }
 

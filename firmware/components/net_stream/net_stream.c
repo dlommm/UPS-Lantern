@@ -344,6 +344,15 @@ static void do_checkin(const app_cfg_t *cfg, uint32_t *config_rev)
     cJSON_AddNumberToObject(root, "config_rev", *config_rev);
     cJSON_AddBoolToObject(root, "mqtt_connected", net_mqtt_connected());
     cJSON_AddStringToObject(root, "ota_state", ota_client_state());
+    ups_field_state_t state[UPS_F_MAX];
+    ups_core_get_state(state);
+    cJSON *snapshot = cJSON_AddObjectToObject(root, "state");
+    for (int field = 0; field < UPS_F_MAX; field++) {
+        const char *field_name = ups_field_name((ups_field_t)field);
+        if (state[field].seen && field_name) {
+            cJSON_AddNumberToObject(snapshot, field_name, state[field].value);
+        }
+    }
     if (info.attached) {
         cJSON *ups = cJSON_AddObjectToObject(root, "ups");
         cJSON_AddStringToObject(ups, "vendor", info.vendor);

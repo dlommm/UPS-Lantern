@@ -6,6 +6,11 @@
     if (!Number.isFinite(seen) || now - seen > 180000 || !d.online) return 'offline';
     const h = d.health || {};
     if (!Number.isFinite(healthAt) || now - healthAt > 180000) return 'unknown';
+    const modern = Object.prototype.hasOwnProperty.call(h, 'ups_attached') ||
+      Object.prototype.hasOwnProperty.call(h, 'last_usb_read_age_s');
+    // Firmware before health-schema v2 can still provide valid change
+    // telemetry. Keep it visible while labelling its diagnostic confidence.
+    if (!modern) return d.live && Object.keys(d.live).length ? 'legacy' : 'unknown';
     if (h.ups_attached === false) return 'disconnected';
     if (h.ups_stale === true || (h.last_usb_read_age_s >= 0 && h.last_usb_read_age_s + Math.max(0, now - seen) / 1000 > 180)) return 'stale';
     if (h.ups_attached !== true || h.last_usb_read_age_s == null || h.last_usb_read_age_s < 0) return 'unknown';

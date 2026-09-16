@@ -315,6 +315,14 @@ func (s *Server) handleDevices(w http.ResponseWriter, r *http.Request) {
 			lr.Live[field] = sample.Value
 			lr.LiveTS[field] = sample.TS
 		}
+		// Check-ins carry a current snapshot so a server restart does not leave
+		// quiet, change-only devices blank until their next value transition.
+		for field, value := range d.Health.Readings {
+			if ts, ok := lr.LiveTS[field]; !ok || d.HealthReportedAt.After(ts) {
+				lr.Live[field] = value
+				lr.LiveTS[field] = d.HealthReportedAt
+			}
+		}
 		out = append(out, lr)
 	}
 	writeJSON(w, out)

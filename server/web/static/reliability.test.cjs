@@ -10,6 +10,12 @@ test('reachable host cannot disguise missing UPS or old readings', () => {
  assert.equal(freshness(d,now+181000),'offline');
  d.health.ups_stale=true; assert.equal(freshness(d,now),'stale');
 });
+test('legacy firmware keeps available telemetry visible', () => {
+ const d={online:true,last_seen:new Date(now).toISOString(),health:{},live:{ac_present:1,output_watts:125}};
+ assert.equal(freshness(d,now),'legacy');
+ delete d.live;
+ assert.equal(freshness(d,now),'unknown');
+});
 test('battery comparison requires recent charge and similar load', () => {
  const xs=[1000,87400,173800];
  const runtime={xs,ys:[1200,600,1000]},charge={xs,ys:[100,100,100]},load={xs,ys:[55,105,55]};
