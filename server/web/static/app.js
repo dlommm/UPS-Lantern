@@ -2,8 +2,8 @@
    Vanilla JS: hash routing, per-page render + poll, uPlot charts, SSE live stream. */
 
 const $ = id => document.getElementById(id);
-const api = (p, opt) => fetch('/api/v1/admin/' + p, opt).then(r => {
-  if (!r.ok) throw new Error(r.status);
+const api = (p, opt) => fetch('/api/v1/admin/' + p, opt).then(async r => {
+  if (!r.ok) throw new Error((await r.text()).trim() || `HTTP ${r.status}`);
   const ct = r.headers.get('content-type') || '';
   return ct.includes('json') ? r.json() : r.text();
 });
@@ -1072,13 +1072,17 @@ async function renderFirmware() {
         <span style="font-size:11px;color:var(--text-2);flex:1;min-width:220px">Rollback: a device that fails to boot the new
           image reverts to its previous partition automatically and reports its running version here.</span>
         <select class="input" id="rolloutSel" style="width:auto;flex:none"></select>
-        <label>Canary devices (comma-separated IDs)<input class="input" id="rolloutCanaries" placeholder="ups-office, ups-rack"></label>
+        <label>Canary devices<select class="input" id="rolloutCanaries" multiple size="3" aria-describedby="canaryHelp"></select><span class="hint-faint" id="canaryHelp">Choose one or more recently online devices.</span></label>
         <button class="btn btn-secondary" id="rolloutSet" style="flex:none">Start canary rollout</button>
         <button class="btn btn-primary" id="rolloutPromote" style="flex:none" disabled>Promote to fleet</button>
       </div>
     </div>
   </div>`;
   if (matchMedia('(max-width: 720px)').matches) $('fwGrid').style.gridTemplateColumns = '1fr';
+
+  let rolloutDirty = false;
+  $('rolloutSel').onchange = () => { rolloutDirty = true; };
+  $('rolloutCanaries').onchange = () => { rolloutDirty = true; };
 
   $('fwChoose').onclick = () => $('fwFile').click();
   $('fwFile').onchange = () => {
@@ -1098,10 +1102,12 @@ async function renderFirmware() {
   };
   $('rolloutSet').onclick = async () => {
     try {
-      await api('rollout', { method: 'POST', body: JSON.stringify({ version: $('rolloutSel').value, canaries: $('rolloutCanaries').value.split(',').map(x=>x.trim()).filter(Boolean) }) });
+      const canaries = [...$('rolloutCanaries').selectedOptions].map(x => x.value);
+      await api('rollout', { method: 'POST', body: JSON.stringify({ version: $('rolloutSel').value, canaries }) });
       toast('Rollout saved — monitor canary health before promotion');
+      rolloutDirty = false;
       loadFw();
-    } catch (e) { toast('Failed'); }
+    } catch (e) { toast(`Rollout failed: ${e.message}`); }
   };
 
   $('rolloutPromote').onclick = async () => { try { await api('rollout/promote', {method:'POST'}); toast('Rollout promoted'); loadFw(); } catch(e) { toast('Promotion blocked: verify all canaries are healthy'); } };
@@ -1115,7 +1121,10 @@ async function renderFirmware() {
     if (!$('fwList')) return;
     const target = rollout.version || '';
     $('rolloutPromote').disabled = rollout.phase !== 'canary';
-    $('rolloutCanaries').placeholder = (rollout.canaries || []).join(', ') || 'Device IDs';
+    const selectedVersion = rolloutDirty ? $('rolloutSel').value : (rollout.version || '');
+    const selectedCanaries = new Set(rolloutDirty
+      ? [...$('rolloutCanaries').selectedOptions].map(x => x.value)
+      : (rollout.canaries || []));
     $('fwSub').textContent = target ? `${target} · ${rollout.phase}${rollout.reason ? ' · '+rollout.reason : ''}` : 'no rollout target set';
     const countOn = v => state.devices.filter(d => d.fw === v).length;
     $('fwList').innerHTML = fws.map((f, i) => `
@@ -1125,7 +1134,10 @@ async function renderFirmware() {
         <span style="margin-left:auto;color:var(--dim);font-size:11px">${r1(f.size / 1048576)} MB${countOn(f.version) ? ` · ${countOn(f.version)} device${countOn(f.version) === 1 ? '' : 's'}` : ''}</span>
       </div>`).join('') || '<span class="hint">No firmware uploaded yet.</span>';
     $('rolloutSel').innerHTML = '<option value="">— none —</option>' +
-      fws.map(f => `<option ${f.rollout ? 'selected' : ''}>${esc(f.version)}</option>`).join('');
+      fws.map(f => `<option value="${esc(f.version)}">${esc(f.version)}</option>`).join('');
+    if ([...$('rolloutSel').options].some(x => x.value === selectedVersion)) $('rolloutSel').value = selectedVersion;
+    $('rolloutCanaries').innerHTML = state.devices.map(d =>
+      `<option value="${esc(d.id)}"${selectedCanaries.has(d.id) ? ' selected' : ''}>${esc(name(d))} — ${d.online ? 'online' : 'offline'} · ${esc(d.fw || 'unknown')}</option>`).join('');
 
     // rollout progress
     const body = $('roBody');
