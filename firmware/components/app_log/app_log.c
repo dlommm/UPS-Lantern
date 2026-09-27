@@ -11,7 +11,7 @@
 
 #define RING_CAP_PSRAM (64 * 1024)
 #define RING_CAP_INTERNAL (8 * 1024)
-#define LINE_MAX 256
+#define LOG_LINE_MAX 256
 
 static char *s_ring;
 static size_t s_cap;
@@ -22,7 +22,7 @@ static vprintf_like_t s_orig_vprintf;
 
 static int log_vprintf(const char *fmt, va_list args)
 {
-    char line[LINE_MAX];
+    char line[LOG_LINE_MAX];
     va_list copy;
     va_copy(copy, args);
     int n = vsnprintf(line, sizeof(line), fmt, copy);
@@ -30,7 +30,7 @@ static int log_vprintf(const char *fmt, va_list args)
 
     if (n > 0 && s_ring && s_lock &&
         xSemaphoreTake(s_lock, pdMS_TO_TICKS(20)) == pdTRUE) {
-        size_t len = n < LINE_MAX ? (size_t)n : LINE_MAX - 1;
+        size_t len = n < LOG_LINE_MAX ? (size_t)n : LOG_LINE_MAX - 1;
         for (size_t i = 0; i < len; i++) {
             s_ring[s_head] = line[i];
             s_head = (s_head + 1) % s_cap;

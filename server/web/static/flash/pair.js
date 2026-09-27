@@ -1,6 +1,8 @@
 /* Provision & pair: speak Improv-serial to the freshly flashed board — push a
- * saved WiFi network (no retyping), learn the board's IP, then hand it this
- * server's URL + join token over its HTTP API.
+ * saved WiFi network (no retyping), then hand it this server's URL + join
+ * token over the same cable (vendor Improv command). WebSerial needs an HTTPS
+ * page, and HTTPS pages may not call the board's plain-HTTP API (mixed
+ * content), so the HTTP route is only a fallback for older firmware.
  * Improv spec: https://www.improv-wifi.com/serial/ */
 
 const status = msg => { document.getElementById('pairStatus').textContent = msg; };
@@ -9,6 +11,7 @@ const MAGIC = [0x49, 0x4D, 0x50, 0x52, 0x4F, 0x56]; // "IMPROV"
 const T_CURRENT_STATE = 0x01, T_ERROR_STATE = 0x02, T_RPC_COMMAND = 0x03,
       T_RPC_RESULT = 0x04;
 const CMD_WIFI_SETTINGS = 0x01, CMD_GET_CURRENT_STATE = 0x02;
+const CMD_SET_SERVER = 0xA0; // vendor extension, firmware ≥ 0.4.0
 const STATE_PROVISIONED = 0x04;
 const ERR_UNABLE_CONNECT = 0x03;
 
@@ -146,10 +149,34 @@ async function sendWifi(imp, ssid, password) {
   return { ok: false };
 }
 
+async function joinToken() {
+  const r = await fetch('/api/v1/admin/join-token');
+  if (!r.ok) throw new Error('join-token-' + r.status);
+  return (await r.json()).join_token;
+}
+
+// Pair over the cable. Resolves true on success, false when the firmware
+// doesn't know the command (older builds stay silent or report an error).
+async function pairOverSerial(imp, token) {
+  imp.queue = []; // stale frames (e.g. an earlier connect error) aren't answers
+  const enc = new TextEncoder();
+  const u = enc.encode(location.origin), t = enc.encode(token);
+  await imp.send(T_RPC_COMMAND,
+    [CMD_SET_SERVER, u.length + t.length + 2, u.length, ...u, t.length, ...t]);
+  const deadline = Date.now() + 5000;
+  while (Date.now() < deadline) {
+    let f;
+    try { f = await imp.waitFrame(deadline - Date.now()); }
+    catch (e) { return false; }
+    if (f.type === T_RPC_RESULT && f.data[0] === CMD_SET_SERVER) return true;
+    if (f.type === T_ERROR_STATE && f.data[0] !== 0) return false;
+  }
+  return false;
+}
+
 async function pairWithServer(deviceURL) {
-  status(`Board is at ${deviceURL} — fetching join token…`);
-  const token = (await (await fetch('/api/v1/admin/join-token')).json()).join_token;
-  status('Sending server pairing to the board…');
+  status(`Board is at ${deviceURL} — pairing over the network…`);
+  const token = await joinToken();
   const r = await fetch(new URL('/api/v1/config', deviceURL), {
     method: 'POST',
     body: JSON.stringify({ server_url: location.origin, server_token: token }),
@@ -210,14 +237,24 @@ document.getElementById('pairBtn').onclick = async () => {
       }
     }
 
+    const done = '✅ WiFi provisioned and paired! The device appears on the fleet ' +
+      'dashboard within a minute. You can unplug it and connect it to the UPS.';
+    let token;
+    try { token = await joinToken(); }
+    catch (e) { return status('Could not read the join token from this server — reload the page and sign in again.'); }
+    status('Pairing with this server over the cable…');
+    if (await pairOverSerial(imp, token)) return status(done);
+
+    // Older firmware: fall back to the board's HTTP API.
     await imp.close();
     try {
       await pairWithServer(deviceURL);
-      status('✅ WiFi provisioned and paired! The device appears on the fleet ' +
-        'dashboard within a minute. You can unplug it and connect it to the UPS.');
+      status(done);
     } catch (e) {
-      status(`WiFi is up (board at ${deviceURL}) but this browser couldn’t reach ` +
-        'it to pair — same network? You can also pair manually in the board’s web UI.');
+      status(`WiFi is up (board at ${deviceURL}) but pairing failed: this board's ` +
+        'firmware predates cable pairing and the browser blocked the network request. ' +
+        'Click Install to update the firmware, or pair manually in the board’s web UI ' +
+        '(Settings → Fleet server).');
     }
   } finally {
     await imp.close();

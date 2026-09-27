@@ -220,6 +220,7 @@ async function renderFleet() {
   await loadDevices();
   paintFleet();
   refreshSparks();
+  refreshEnergyToday();
   schedFleet();
 }
 
@@ -426,7 +427,7 @@ async function renderDevice() {
       const modernHealth = fresh !== 'legacy';
       $('devTag').innerHTML=`<span class="tag ${['fresh','legacy'].includes(fresh)?'tag-ok':'tag-warn'}">${esc(statusOf(row).toUpperCase())}</span>`;
       $('measAge').textContent=`ESP32 check-in ${agoPhrase(row.last_seen)} · UPS data ${fresh==='legacy'?'available (legacy health schema)':fresh} · successful USB read ${h.last_usb_read_age_s == null ? 'not reported' : fmtUptime(h.last_usb_read_age_s) + ' before check-in'}`;
-      $('healthGrid').innerHTML=[['ESP32',row.online?'reachable':'offline'],['UPS',fresh==='legacy'?'legacy telemetry':fresh],['MQTT',h.mqtt_connected?'connected':'disconnected'],['History upload',h.upload_healthy===true?'healthy':h.upload_healthy===false?'waiting / failed':'unknown'],['Last upload age',h.last_upload_age_s==null?'unknown':fmtUptime(h.last_upload_age_s)],['Firmware',row.fw],['OTA',h.ota_state || 'not reported'],['Reset reason',h.reset_reason || 'not reported'],['USB reconnects',modernHealth?h.usb_reconnects:'not reported'],['Buffer',h.buffer_capacity>0?`${h.buffered ?? '–'} / ${h.buffer_capacity}`:`${h.buffered ?? '–'} / unknown`],['Critical records dropped',modernHealth?h.critical_dropped:'not reported'],['Stack headroom',h.stack_min_bytes>0?h.stack_min_bytes+' B':'unknown'],['Free heap',kb(h.heap_free)],['Wi-Fi RSSI',h.rssi==null?'unknown':h.rssi+' dBm']].map(([l,v])=>cell(l,v)).join('');
+      $('healthGrid').innerHTML=[['ESP32',row.online?'reachable':'offline'],['UPS',fresh==='legacy'?'legacy telemetry':fresh],['MQTT',h.mqtt_connected?'connected':'disconnected'],['History upload',h.upload_healthy===true?'healthy':h.upload_healthy===false?'waiting / failed':'unknown'],['Last upload age',h.last_upload_age_s==null?'unknown':fmtUptime(h.last_upload_age_s)],['Firmware',row.fw],['OTA',(h.ota_state || 'not reported')+(h.ota_rejected?' · rolled back '+h.ota_rejected:'')],['Reset reason',h.reset_reason || 'not reported'],['USB reconnects',modernHealth?h.usb_reconnects:'not reported'],['Buffer',h.buffer_capacity>0?`${h.buffered ?? '–'} / ${h.buffer_capacity}`:`${h.buffered ?? '–'} / unknown`],['Critical records dropped',modernHealth?h.critical_dropped:'not reported'],['Stack headroom',h.stack_min_bytes>0?h.stack_min_bytes+' B'+(h.stack_min_task?' ('+h.stack_min_task+')':''):'unknown'],['Free heap',kb(h.heap_free)],['Wi-Fi RSSI',h.rssi==null?'unknown':h.rssi+' dBm']].map(([l,v])=>cell(l,v)).join('');
       $('measGrid').innerHTML=[['input_voltage','Input voltage','V'],['output_watts','Output power','W'],['load_percent','Load','%'],['battery_percent','Battery charge','%'],['runtime_seconds','Runtime','s'],['battery_voltage','Battery voltage','V']].map(([f,l,u])=>cell(l,live(row,f)==null?'Unavailable':r1(live(row,f))+' '+u)).join('');
       const nutOn = info.effective_config?.nut_enabled;
       $('nutBox').textContent = nutOn === true
@@ -451,8 +452,8 @@ async function renderDevice() {
   let reviewed=null;
   const configBody=()=>({name:$('cfName').value,group:$('cfGroup').value,profile:$('cfProfile').value,target_fw:$('cfTarget').value,overrides:JSON.parse($('cfOverrides').value||'{}')});
   ['cfName','cfGroup','cfProfile','cfTarget','cfOverrides'].forEach(k=>$(k).oninput=()=>{reviewed=null;$('cfPush').disabled=true;});
-  $('cfPreview').onclick=async()=>{try{const body=configBody(),p=await api(path+'/config/preview',{method:'POST',body:JSON.stringify(body)}); reviewed=JSON.stringify(body);$('configPreview').innerHTML='<p class="hint">'+(p.reboot_required?'A reboot is required for some changes.':'Changes apply at the next check-in.')+'</p>'+((p.changes||[]).map(x=>`<div class="config-diff"><strong>${esc(x.key)}</strong><span>${esc(JSON.stringify(x.before))} → ${esc(JSON.stringify(x.after))}${x.reboot_required?' · reboot required':''}</span></div>`).join('')||'<p>No effective setting changes.</p>');$('cfPush').disabled=false;}catch(e){toast('Cannot preview: check the configuration values');}};
-  $('cfPush').onclick=async()=>{try{if(reviewed!==JSON.stringify(configBody()))return;await api(path+'/config',{method:'POST',body:reviewed});reviewed=null;$('cfPush').disabled=true;toast('Saved; waiting for device acknowledgment');refresh();}catch(e){toast('Configuration save failed');}};
+  $('cfPreview').onclick=async()=>{try{const body=configBody(),p=await api(path+'/config/preview',{method:'POST',body:JSON.stringify(body)}); reviewed=JSON.stringify(body);$('configPreview').innerHTML='<p class="hint">'+(p.reboot_required?'A reboot is required for some changes.':'Changes apply at the next check-in.')+'</p>'+((p.changes||[]).map(x=>`<div class="config-diff"><strong>${esc(x.key)}</strong><span>${esc(JSON.stringify(x.before))} → ${esc(JSON.stringify(x.after))}${x.reboot_required?' · reboot required':''}</span></div>`).join('')||'<p>No effective setting changes.</p>');$('cfPush').disabled=false;}catch(e){toast('Cannot preview: '+(e instanceof SyntaxError?'overrides are not valid JSON':e.message));}};
+  $('cfPush').onclick=async()=>{try{if(reviewed!==JSON.stringify(configBody()))return;await api(path+'/config',{method:'POST',body:reviewed});reviewed=null;$('cfPush').disabled=true;toast('Saved; waiting for device acknowledgment');refresh();}catch(e){toast('Configuration save failed: '+e.message);}};
   async function battery(){
     const [runtime,charge,load]=await Promise.all(['runtime_seconds','battery_percent','output_watts'].map(m=>series(id,m,30*86400)));
     if(!$('battHealth') || state.deviceId!==id)return;
@@ -707,12 +708,13 @@ async function renderEvents() {
     <div style="display:flex;flex-direction:column;gap:12px">
       <div class="card" style="margin:0">
         <div style="display:flex;align-items:baseline;margin-bottom:10px">
-          <span class="card-title">Alert rules</span>
-          <span class="hint" style="margin-left:auto">built-in · fire on every matching event</span></div>
+          <span class="card-title">Alerting events</span>
+          <span class="hint" style="margin-left:auto">sent to every configured channel · tune below in Notification rules</span></div>
         <div style="display:flex;flex-direction:column;gap:8px;font-size:12px">
           ${[['Power lost / restored', 'all devices → all channels'],
              ['Battery low / shutdown imminent', 'all devices → all channels'],
              ['Overload / brownout', 'all devices → all channels'],
+             ['Battery needs replacement', 'all devices → all channels'],
              ['Device offline / online', 'all devices → all channels'],
              ['Crash dump uploaded', 'all devices → all channels']].map(([r, s]) =>
             `<div style="display:flex;align-items:center;gap:8px"><span class="dot dot-sm dot-accent"></span>
@@ -737,6 +739,18 @@ async function renderEvents() {
           <div class="row" style="margin-top:8px">
             <div class="field"><label>Telegram bot token</label><input class="input" id="alTgToken"></div>
             <div class="field"><label>Telegram chat ID</label><input class="input" id="alTgChat"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="field"><label>SMTP server</label><input class="input" id="alSmtpHost" placeholder="smtp.example.com" autocomplete="off"></div>
+            <div class="field"><label>Port (587 STARTTLS · 465 TLS)</label><input class="input" id="alSmtpPort" type="number" min="1" max="65535" placeholder="587"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="field"><label>SMTP username</label><input class="input" id="alSmtpUser" autocomplete="off"></div>
+            <div class="field"><label>SMTP password</label><input class="input" id="alSmtpPass" type="password" autocomplete="new-password"></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <div class="field"><label>From address</label><input class="input" id="alSmtpFrom" placeholder="ups@example.com" autocomplete="off"></div>
+            <div class="field"><label>To (comma-separated)</label><input class="input" id="alSmtpTo" placeholder="you@example.com" autocomplete="off"></div>
           </div>
           <div style="display:flex;gap:8px;margin-top:10px">
             <button class="btn btn-primary" id="alSave">Save channels</button>
@@ -774,11 +788,14 @@ async function renderEvents() {
         webhook_url: $('alWebhook').value.trim(), ntfy_url: $('alNtfy').value.trim(),
         pushover_token: $('alPoToken').value.trim(), pushover_user: $('alPoUser').value.trim(),
         telegram_token: $('alTgToken').value.trim(), telegram_chat: $('alTgChat').value.trim(),
+        smtp_host: $('alSmtpHost').value.trim(), smtp_port: parseInt($('alSmtpPort').value, 10) || 0,
+        smtp_user: $('alSmtpUser').value.trim(), smtp_pass: $('alSmtpPass').value,
+        smtp_from: $('alSmtpFrom').value.trim(), smtp_to: $('alSmtpTo').value.trim(),
         rules: alertRules,
       })});
       toast('Alert channels saved');
       loadChannels();
-    } catch (e) { toast('Save failed'); }
+    } catch (e) { toast('Save failed: ' + e.message); }
   };
   $('srvLogRefresh').onclick = loadSrvLog;
   $('srvLogDownload').onclick = async () => {
@@ -830,11 +847,18 @@ async function loadChannels() {
   $('alPoUser').value = cfg.pushover_user || '';
   $('alTgToken').value = cfg.telegram_token || '';
   $('alTgChat').value = cfg.telegram_chat || '';
+  $('alSmtpHost').value = cfg.smtp_host || '';
+  $('alSmtpPort').value = cfg.smtp_port || '';
+  $('alSmtpUser').value = cfg.smtp_user || '';
+  $('alSmtpPass').value = cfg.smtp_pass || '';
+  $('alSmtpFrom').value = cfg.smtp_from || '';
+  $('alSmtpTo').value = cfg.smtp_to || '';
   const chans = [
     ['ntfy', cfg.ntfy_url, cfg.ntfy_url],
     ['Telegram', cfg.telegram_chat, cfg.telegram_token && cfg.telegram_chat],
     ['Webhook', cfg.webhook_url, cfg.webhook_url],
     ['Pushover', cfg.pushover_user, cfg.pushover_token && cfg.pushover_user],
+    ['Email', cfg.smtp_to, cfg.smtp_host && cfg.smtp_from && cfg.smtp_to],
   ];
   el.innerHTML = chans.map(([label, target, on]) => `
     <div style="display:flex;align-items:center;gap:8px">
@@ -975,7 +999,7 @@ async function renderProfiles() {
           ${['Realtime', 'Batched', 'Auto'].map((l, i) =>
             `<button class="seg-opt${upMode === i ? ' active' : ''}" data-v="${i}">${l}</button>`).join('')}
         </div></div>
-      <div class="field"><label>HID poll interval (ms)</label><input class="input" id="pePoll" value="${esc(s.hid_poll_ms ?? '')}" placeholder="250"></div>
+      <div class="field"><label>HID poll interval (ms)</label><input class="input" id="pePoll" value="${esc(s.hid_poll_ms ?? '')}" placeholder="500"></div>
       <div class="field"><label>NUT server</label>
         <div class="seg seg-full" id="peNut">
           <button class="seg-opt${s.nut_enabled === true ? ' active' : ''}" data-v="1">On</button>
@@ -1026,7 +1050,7 @@ async function renderProfiles() {
       await api('profiles', { method: 'POST', body: JSON.stringify({ name: p.name, settings }) });
       toast(`Saved — ${devs.length} device${devs.length === 1 ? '' : 's'} update within a minute`);
       renderProfiles();
-    } catch (e) { toast('Save failed'); }
+    } catch (e) { toast('Save failed: ' + e.message); }
   };
 }
 
@@ -1095,10 +1119,10 @@ async function renderFirmware() {
     try {
       const r = await fetch(`/api/v1/admin/firmware?version=${encodeURIComponent(version)}&file=${encodeURIComponent($('fwFileName').value)}`,
         { method: 'POST', body: file });
-      if (!r.ok) throw new Error(r.status);
+      if (!r.ok) throw new Error((await r.text()).trim() || `HTTP ${r.status}`);
       toast(`Uploaded ${$('fwFileName').value} as ${version}`);
       loadFw();
-    } catch (e) { toast('Upload failed'); }
+    } catch (e) { toast('Upload failed: ' + e.message); }
   };
   $('rolloutSet').onclick = async () => {
     try {
@@ -1522,7 +1546,13 @@ async function mountReliabilityEvents() {
       $('incidentChart').innerHTML='';
       if(!data.xs.length){$('incidentChart').textContent='No battery telemetry available for this incident.';return;}
       const opts=uplotOpts(Math.max(240,$('incidentChart').clientWidth-16),180,'#968ae0');opts.series[1].label='Battery (%)';
-      opts.hooks={draw:[u=>{const ctx=u.ctx;for(const e of [{ts:x.started_at,kind:'Power lost'},...(x.events||[]),...(x.ended_at?[{ts:x.ended_at,kind:'Power restored'}]:[])]){const pos=u.valToPos(Date.parse(e.ts)/1000,'x',true);if(pos<u.bbox.left||pos>u.bbox.left+u.bbox.width)continue;ctx.save();ctx.strokeStyle='#d3b87c';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(pos,u.bbox.top);ctx.lineTo(pos,u.bbox.top+u.bbox.height);ctx.stroke();ctx.fillStyle='#d3b87c';ctx.font='10px sans-serif';ctx.fillText(e.kind.replaceAll('_',' '),pos+4,u.bbox.top+14);ctx.restore();}}]};
+      // Recorded transitions already include power_lost/restored; add the
+      // incident bounds only when those events are missing. Labels step down
+      // in rows so neighbouring markers stay readable.
+      const marks=[...(x.events||[])];
+      if(!marks.some(e=>e.kind==='power_lost'))marks.unshift({ts:x.started_at,kind:'power_lost'});
+      if(x.ended_at&&!marks.some(e=>e.kind==='power_restored'))marks.push({ts:x.ended_at,kind:'power_restored'});
+      opts.hooks={draw:[u=>{const ctx=u.ctx;marks.forEach((e,i)=>{const pos=u.valToPos(Date.parse(e.ts)/1000,'x',true);if(pos<u.bbox.left||pos>u.bbox.left+u.bbox.width)return;ctx.save();ctx.strokeStyle='#d3b87c';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(pos,u.bbox.top);ctx.lineTo(pos,u.bbox.top+u.bbox.height);ctx.stroke();ctx.fillStyle='#d3b87c';ctx.font='10px sans-serif';ctx.fillText(e.kind.replaceAll('_',' '),pos+4,u.bbox.top+14+(i%3)*13);ctx.restore();});}]};
       incidentPlot=new uPlot(opts,[data.xs,data.ys],$('incidentChart'));plots.push(incidentPlot);
     }
     $('incidentSelect').onchange=show;$('incidentExport').onclick=()=>downloadJSON({incident:selected,previous:incidents.slice(incidents.indexOf(selected)+1).find(p=>p.device===selected.device&&p.ended_at)||null},'ups-outage-report.json');show();

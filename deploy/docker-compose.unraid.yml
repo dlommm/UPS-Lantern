@@ -37,6 +37,9 @@ services:
     command:
       - "-storageDataPath=/storage"
       - "-retentionPeriod=2y"
+      # Devices retransmit frames whose ack was lost; collapse the resulting
+      # identical samples (distinct changes are always >= 1 ms apart).
+      - "-dedup.minScrapeInterval=1ms"
     volumes:
       - /mnt/user/appdata/upsmond/victoria-metrics:/storage
     # Uncomment to reach VictoriaMetrics directly (e.g. from Grafana):

@@ -44,3 +44,7 @@ CONFIG_ESP_SYSTEM_EVENT_TASK_STACK_SIZE=6144
 # the field (coredump 2026-08-31: canary tripped in task 'main' during boot).
 # Transient cost only; the main task exits after app_main returns.
 CONFIG_ESP_MAIN_TASK_STACK_SIZE=6144
+
+# Lets check-ins report the task with the least stack headroom fleet-wide
+# (stack overflow is this project's recurring crash class).
+CONFIG_FREERTOS_USE_TRACE_FACILITY=y

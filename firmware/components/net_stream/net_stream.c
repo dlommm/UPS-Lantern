@@ -302,6 +302,30 @@ static void execute_command(const cJSON *cmd)
     if(err!=ESP_OK)strlcpy(s_command_error,esp_err_to_name(err),sizeof(s_command_error));
     if(!command_save()) {s_reboot_pending=false;strlcpy(s_command_status,"failed",sizeof(s_command_status));strlcpy(s_command_error,"Result persistence failed",sizeof(s_command_error));}
 }
+// Least remaining stack across every task (bytes) and which task it is, so the
+// fleet sees an overflow coming before a coredump arrives.
+static void add_stack_headroom(cJSON *root)
+{
+    UBaseType_t n = uxTaskGetNumberOfTasks() + 4;
+    TaskStatus_t *tasks = malloc(n * sizeof(*tasks));
+    if (!tasks) return;
+    n = uxTaskGetSystemState(tasks, n, NULL);
+    const TaskStatus_t *worst = NULL;
+    for (UBaseType_t i = 0; i < n; i++) {
+        // IDLE/timer tasks are sized by IDF and never run our code.
+        if (strncmp(tasks[i].pcTaskName, "IDLE", 4) == 0) continue;
+        if (!worst || tasks[i].usStackHighWaterMark < worst->usStackHighWaterMark)
+            worst = &tasks[i];
+    }
+    if (worst) {
+        // ESP-IDF reports the high-water mark in bytes (StackType_t is uint8_t).
+        cJSON_AddNumberToObject(root, "stack_min_bytes",
+                                worst->usStackHighWaterMark * sizeof(StackType_t));
+        cJSON_AddStringToObject(root, "stack_min_task", worst->pcTaskName);
+    }
+    free(tasks);
+}
+
 static void do_checkin(const app_cfg_t *cfg, uint32_t *config_rev)
 {
     char ip[16];
@@ -319,7 +343,7 @@ static void do_checkin(const app_cfg_t *cfg, uint32_t *config_rev)
     cJSON_AddNumberToObject(root,"reset_reason",esp_reset_reason());
     cJSON_AddNumberToObject(root,"buffer_capacity",ups_core_capacity());
     cJSON_AddNumberToObject(root,"critical_dropped",ups_core_critical_dropped());
-    cJSON_AddNumberToObject(root,"stack_min_bytes",uxTaskGetStackHighWaterMark(NULL)*sizeof(StackType_t));
+    add_stack_headroom(root);
     cJSON_AddBoolToObject(root,"upload_healthy",s_stats.healthy);
     cJSON_AddNumberToObject(root,"last_upload_age_s",s_stats.last_ok_us?(esp_timer_get_time()-s_stats.last_ok_us)/1000000:-1);
     if(s_config_error[0])cJSON_AddStringToObject(root,"config_error",s_config_error);
@@ -347,6 +371,8 @@ static void do_checkin(const app_cfg_t *cfg, uint32_t *config_rev)
     cJSON_AddNumberToObject(root, "config_rev", *config_rev);
     cJSON_AddBoolToObject(root, "mqtt_connected", net_mqtt_connected());
     cJSON_AddStringToObject(root, "ota_state", ota_client_state());
+    if (ota_client_rejected_version()[0])
+        cJSON_AddStringToObject(root, "ota_rejected", ota_client_rejected_version());
     ups_field_state_t state[UPS_F_MAX];
     ups_core_get_state(state);
     cJSON *snapshot = cJSON_AddObjectToObject(root, "state");

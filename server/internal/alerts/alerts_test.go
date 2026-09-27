@@ -52,3 +52,29 @@ func TestWebhookFiresAndFilters(t *testing.T) {
 	case <-time.After(300 * time.Millisecond):
 	}
 }
+
+func TestTransientOutageSendsNothing(t *testing.T) {
+	n := New(t.TempDir())
+	defer n.Close()
+	n.SetConfig(Config{WebhookURL: "http://127.0.0.1:1/unused",
+		Rules: []Rule{{Kinds: []string{"power_lost"}, DelaySeconds: 60}}})
+	n.Notify("ups-1", "power_lost", "on battery")
+	n.Notify("ups-1", "power_restored", "")
+	for _, d := range n.History() {
+		if d.Status != "suppressed" {
+			t.Fatalf("%s delivery is %s; a withdrawn outage must not notify its recovery", d.Kind, d.Status)
+		}
+	}
+}
+
+func TestEmailChannelRequiresHostSenderAndRecipient(t *testing.T) {
+	if (Config{SMTPHost: "mail", SMTPFrom: "a@x"}).emailEnabled() {
+		t.Fatal("email enabled without recipients")
+	}
+	if !(Config{SMTPHost: "mail", SMTPFrom: "a@x", SMTPTo: "b@x"}).emailEnabled() {
+		t.Fatal("complete email config not enabled")
+	}
+	if err := New(t.TempDir()).SetConfig(Config{SMTPPort: 70000}); err == nil {
+		t.Fatal("invalid SMTP port accepted")
+	}
+}

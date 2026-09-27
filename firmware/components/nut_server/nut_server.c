@@ -1,6 +1,7 @@
 // Read-only subset of the NUT (Network UPS Tools) upsd protocol.
 // Enough for upsmon and NAS/hypervisor NUT clients: LIST UPS, LIST VAR,
-// GET VAR, LOGIN/LOGOUT, optional configured USERNAME/PASSWORD authentication.
+// GET VAR, LOGIN/LOGOUT, PRIMARY/MASTER + FSD, NUMLOGINS, optional configured
+// USERNAME/PASSWORD authentication.
 
 #include "nut_server.h"
 
@@ -22,7 +23,7 @@ static const char *TAG = "nut_server";
 
 #define NUT_PORT 3493
 #define UPS_NAME "ups"
-#define MAX_CLIENTS 4
+#define MAX_CLIENTS 6 // NAS + hypervisors + Home Assistant NUT integration
 #define NUT_LINE_MAX 128
 
 typedef struct {
@@ -40,6 +41,31 @@ typedef struct {
     nut_var_t vars[32];
     char response[192];
 } nut_workspace_t;
+
+// Forced shutdown, set by a primary upsmon ("FSD ups") so secondaries shut
+// down first. Real upsd keeps it until restart; this device outlives the
+// outage, so it clears once mains has been back for FSD_CLEAR_US.
+#define FSD_CLEAR_US (60LL * 1000000)
+static volatile bool s_fsd;
+static volatile int64_t s_fsd_set_us;
+static volatile int s_logins;
+
+// Online state: AC-present when the UPS reports it, else not-discharging.
+// Returns false when neither is known.
+static bool line_state(const ups_field_state_t *st, bool *online, int64_t *read_us)
+{
+    if (st[UPS_F_AC_PRESENT].seen) {
+        *online = st[UPS_F_AC_PRESENT].value != 0;
+        *read_us = st[UPS_F_AC_PRESENT].read_us;
+        return true;
+    }
+    if (st[UPS_F_DISCHARGING].seen) {
+        *online = st[UPS_F_DISCHARGING].value == 0;
+        *read_us = st[UPS_F_DISCHARGING].read_us;
+        return true;
+    }
+    return false;
+}
 
 // Build the NUT variable set from current state. Returns count.
 static int build_vars(nut_workspace_t *work)
@@ -60,8 +86,16 @@ static int build_vars(nut_workspace_t *work)
     } } while (0)
 
     // ups.status is the variable shutdown decisions hang on.
-    char status[32] = "";
-    bool ol = st[UPS_F_AC_PRESENT].value != 0;
+    char status[40] = "";
+    bool ol = false;
+    int64_t read_us = 0;
+    line_state(st, &ol, &read_us);
+    if (s_fsd && ol) {
+        int64_t since = st[UPS_F_AC_PRESENT].seen ? st[UPS_F_AC_PRESENT].ts_us : read_us;
+        if (since < s_fsd_set_us) since = s_fsd_set_us;
+        if (esp_timer_get_time() - since > FSD_CLEAR_US) s_fsd = false;
+    }
+    if (s_fsd) strlcat(status, "FSD ", sizeof(status));
     strlcat(status, ol ? "OL" : "OB", sizeof(status));
     if (st[UPS_F_LOW_BATTERY].seen && st[UPS_F_LOW_BATTERY].value != 0)
         strlcat(status, " LB", sizeof(status));
@@ -117,7 +151,7 @@ static void send_line(int sock, const char *line)
     send(sock, "\n", 1, 0);
 }
 
-typedef struct { bool logged_in; char user[33]; char pass[65]; } nut_session_t;
+typedef struct { bool logged_in; bool primary; char user[33]; char pass[65]; } nut_session_t;
 static volatile unsigned s_clients;
 
 static void handle_command(int sock, char *line, nut_session_t *session,
@@ -141,7 +175,8 @@ static void handle_command(int sock, char *line, nut_session_t *session,
         ups_core_get_info(&work->info);
         ups_core_get_state(work->states);
         if (!work->info.attached) { send_line(sock,"ERR DRIVER-NOT-CONNECTED"); return; }
-        if (ups_core_stale() || !work->states[UPS_F_AC_PRESENT].seen || esp_timer_get_time()-work->states[UPS_F_AC_PRESENT].read_us>30000000) { send_line(sock,"ERR DATA-STALE"); return; }
+        bool ol; int64_t line_read_us;
+        if (ups_core_stale() || !line_state(work->states, &ol, &line_read_us) || esp_timer_get_time()-line_read_us>30000000) { send_line(sock,"ERR DATA-STALE"); return; }
     }
 
     if (strcasecmp(line, "LIST UPS") == 0) {
@@ -182,8 +217,36 @@ static void handle_command(int sock, char *line, nut_session_t *session,
         return;
     }
     if (strncasecmp(line, "GET NUMLOGINS ", 14) == 0) {
-        send_line(sock, "NUMLOGINS " UPS_NAME " 1");
+        // Primaries wait for this to drop before powering off.
+        snprintf(buf, sizeof(work->response), "NUMLOGINS " UPS_NAME " %d", s_logins);
+        send_line(sock, buf);
         return;
+    }
+    if (strcasecmp(line, "PRIMARY " UPS_NAME) == 0 || strcasecmp(line, "MASTER " UPS_NAME) == 0) {
+        session->primary = true;
+        send_line(sock, strncasecmp(line, "MASTER", 6) == 0 ? "OK MASTER-GRANTED" : "OK PRIMARY-GRANTED");
+        return;
+    }
+    if (strcasecmp(line, "FSD " UPS_NAME) == 0) {
+        if (!session->primary) { send_line(sock, "ERR ACCESS-DENIED"); return; }
+        s_fsd_set_us = esp_timer_get_time();
+        s_fsd = true;
+        ESP_LOGW(TAG, "forced shutdown (FSD) set by primary client");
+        send_line(sock, "OK FSD-SET");
+        return;
+    }
+    // No writable variables or instant commands are exposed over NUT.
+    static const char *const empty_lists[] = {"RW", "CMD", NULL};
+    for (int i = 0; empty_lists[i]; i++) {
+        char want[24];
+        snprintf(want, sizeof(want), "LIST %s " UPS_NAME, empty_lists[i]);
+        if (strcasecmp(line, want) == 0) {
+            snprintf(buf, sizeof(work->response), "BEGIN %s", want);
+            send_line(sock, buf);
+            snprintf(buf, sizeof(work->response), "END %s", want);
+            send_line(sock, buf);
+            return;
+        }
     }
     if (strncasecmp(line, "USERNAME ", 9) == 0 ||
         strncasecmp(line, "PASSWORD ", 9) == 0) {
@@ -191,6 +254,7 @@ static void handle_command(int sock, char *line, nut_session_t *session,
         return;
     }
     if (strcasecmp(line, "LOGIN " UPS_NAME) == 0) {
+        if (!session->logged_in) __atomic_add_fetch(&s_logins, 1, __ATOMIC_SEQ_CST);
         session->logged_in = true;
         send_line(sock, "OK");
         return;
@@ -253,6 +317,7 @@ static void client_task(void *arg)
             else line[pos++] = c;
         } else { overflow = true; }
     }
+    if (session.logged_in) __atomic_sub_fetch(&s_logins, 1, __ATOMIC_SEQ_CST);
     free(work);
     close(sock);
     __atomic_sub_fetch(&s_clients, 1, __ATOMIC_SEQ_CST);

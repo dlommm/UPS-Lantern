@@ -19,6 +19,16 @@ static const char *TAG = "ota_client";
 static volatile bool s_in_progress;
 static const char * volatile s_state = "idle";
 static char s_url[192];
+static char s_version[32];
+
+// An image the bootloader rolled back (crash or failed probation) is never
+// installed again automatically — otherwise a bad build would re-flash and
+// roll back forever. A newer target version clears the block.
+static char s_rejected[32];
+// Failed downloads back off per version instead of retrying every check-in.
+static char s_failed_version[32];
+static int64_t s_retry_after_us;
+static int s_fail_count;
 
 static void ota_task(void *arg)
 {
@@ -38,10 +48,16 @@ static void ota_task(void *arg)
     esp_err_t err = esp_https_ota(&ota);
     if (err == ESP_OK) {
         ESP_LOGI(TAG, "OTA complete, rebooting");
+        ups_core_checkpoint(); // keep unacknowledged history when enabled
         vTaskDelay(pdMS_TO_TICKS(1000));
         esp_restart();
     }
     ESP_LOGE(TAG, "OTA failed: %s", esp_err_to_name(err));
+    if (strcmp(s_failed_version, s_version) != 0) s_fail_count = 0;
+    strlcpy(s_failed_version, s_version, sizeof(s_failed_version));
+    s_fail_count++;
+    int64_t backoff_s = 60LL << (s_fail_count < 6 ? s_fail_count - 1 : 5); // 1..32 min
+    s_retry_after_us = esp_timer_get_time() + backoff_s * 1000000;
     s_state = "failed";
     s_in_progress = false;
     vTaskDelete(NULL);
@@ -52,8 +68,12 @@ esp_err_t ota_client_maybe_update(const char *version, const char *url)
     if (!version || !url || !url[0]) return ESP_ERR_INVALID_ARG;
     if (s_in_progress || strcmp(s_state,"probation")==0) return ESP_ERR_INVALID_STATE;
     if (strcmp(version, esp_app_get_description()->version) == 0) return ESP_OK;
+    if (s_rejected[0] && strcmp(version, s_rejected) == 0) return ESP_ERR_INVALID_VERSION;
+    if (strcmp(version, s_failed_version) == 0 && esp_timer_get_time() < s_retry_after_us)
+        return ESP_ERR_INVALID_STATE;
 
     strlcpy(s_url, url, sizeof(s_url));
+    strlcpy(s_version, version, sizeof(s_version));
     s_in_progress = true;
     if (xTaskCreate(ota_task, "ota", 8192, NULL, 5, NULL) != pdPASS) {
         s_in_progress = false;
@@ -63,6 +83,7 @@ esp_err_t ota_client_maybe_update(const char *version, const char *url)
 }
 
 bool ota_client_in_progress(void) { return s_in_progress; }
+const char *ota_client_rejected_version(void) { return s_rejected; }
 const char *ota_client_state(void) { return s_state; }
 
 static volatile uint32_t s_heartbeat,s_usb_heartbeat;
@@ -86,6 +107,13 @@ static void probation_task(void *arg)
 }
 esp_err_t ota_client_start_probation(void)
 {
+    const esp_partition_t *invalid = esp_ota_get_last_invalid_partition();
+    esp_app_desc_t desc;
+    if (invalid && esp_ota_get_partition_description(invalid, &desc) == ESP_OK &&
+        strcmp(desc.version, esp_app_get_description()->version) != 0) {
+        strlcpy(s_rejected, desc.version, sizeof(s_rejected));
+        ESP_LOGW(TAG, "firmware %s was rolled back; it will not be reinstalled", s_rejected);
+    }
     esp_ota_img_states_t state;
     if (esp_ota_get_state_partition(esp_ota_get_running_partition(),&state)!=ESP_OK || state!=ESP_OTA_IMG_PENDING_VERIFY) {
         s_state="valid"; return ESP_OK;

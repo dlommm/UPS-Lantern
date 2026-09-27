@@ -109,13 +109,15 @@ func (n *Notifier) Notify(device, kind, detail string) {
 			dedup = r.DedupSeconds
 		}
 	}
-	// Recovery before delayed delivery cancels a transient disconnect/outage.
+	// Recovery before delayed delivery cancels a transient disconnect/outage,
+	// and the recovery itself is then noise: nobody was told about the cause.
 	recovered := map[string]string{"device_online": "device_offline", "power_restored": "power_lost"}[kind]
 	for i := range n.history {
 		d := &n.history[i]
-		if d.Device == device && d.Kind == recovered && d.Status == "pending" && d.Attempts == 0 {
+		if recovered != "" && d.Device == device && d.Kind == recovered && d.Status == "pending" && d.Attempts == 0 {
 			d.Status = "suppressed"
 			d.Error = "recovered before delay elapsed"
+			reason = "transient: its " + strings.ReplaceAll(recovered, "_", " ") + " alert was withdrawn"
 		}
 		if d.Device == device && d.Kind == kind && now.Sub(d.CreatedAt) < time.Duration(dedup)*time.Second && d.Status != "suppressed" {
 			reason = "duplicate within rule window"
@@ -134,6 +136,9 @@ func (n *Notifier) Notify(device, kind, detail string) {
 	}
 	if c.TelegramToken != "" && c.TelegramChat != "" {
 		channels["telegram"] = "pending"
+	}
+	if c.emailEnabled() {
+		channels["email"] = "pending"
 	}
 	status := "pending"
 	if len(channels) == 0 {

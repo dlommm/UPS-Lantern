@@ -204,9 +204,11 @@ static void poll_task(void *arg)
         app_cfg_get(&cfg);
         uint32_t interval = cfg.hid_poll_ms;
 
-        // Collect the feature report IDs to poll (lock held briefly).
-        uint8_t report_ids[HID_MAX_FIELDS];
-        size_t payload_lens[HID_MAX_FIELDS];
+        // Collect the feature report IDs to poll (lock held briefly). Indexed
+        // by the 8-bit report ID, which can exceed the field count (APC uses
+        // IDs above 0x80).
+        uint8_t report_ids[256];
+        uint8_t payload_lens[256];
         size_t n_reports = 0;
         bool uses_ids = false;
         hid_host_device_handle_t dev;
@@ -215,7 +217,7 @@ static void poll_task(void *arg)
         dev = s_ups.dev;
         if (dev) {
             uses_ids = s_ups.rd.uses_report_ids;
-            uint8_t seen[HID_MAX_FIELDS] = {0};
+            uint8_t seen[256] = {0};
             for (size_t i = 0; i < s_ups.rd.nfields; i++) {
                 const hid_field_t *f = &s_ups.rd.fields[i];
                 if (f->rtype != HID_RTYPE_FEATURE) continue;
@@ -227,7 +229,7 @@ static void poll_task(void *arg)
                     hid_rd_report_size(&s_ups.rd, f->report_id, HID_RTYPE_FEATURE);
                 if (plen == 0 || plen > 64) continue;
                 report_ids[n_reports] = f->report_id;
-                payload_lens[n_reports] = plen;
+                payload_lens[n_reports] = (uint8_t)plen;
                 n_reports++;
             }
         }

@@ -187,15 +187,15 @@ border-radius:8px;padding:9px 16px;font-size:12.5px;display:none;box-shadow:0 6p
     <div style="display:flex;gap:12px;margin-bottom:12px">
       <div class="stepn">1</div>
       <div style="flex:1">
-        <label>Broker address</label><input class="in" id="cfgMqtt" placeholder="mqtt://192.168.1.10:1883">
+        <label>Broker address</label><input class="in" id="cfgMqtt" placeholder="mqtt://192.168.1.10:1883" autocomplete="off" spellcheck="false">
         <div class="hf" style="margin-top:4px">Using the Mosquitto add-on? The address is your Home Assistant IP, port 1883.</div>
       </div>
     </div>
     <div style="display:flex;gap:12px;margin-bottom:12px">
       <div class="stepn">2</div>
       <div style="flex:1;display:grid;grid-template-columns:1fr 1fr;gap:10px">
-        <div><label>Username</label><input class="in" id="cfgMqttUser"></div>
-        <div><label>Password</label><input class="in" id="cfgMqttPass" type="password" placeholder="(unchanged)"></div>
+        <div><label>Username</label><input class="in" id="cfgMqttUser" autocomplete="off"></div>
+        <div><label>Password</label><input class="in" id="cfgMqttPass" type="password" placeholder="(unchanged)" autocomplete="new-password"></div>
         <div class="hf" style="grid-column:1/-1">Any Home Assistant user works, or create one just for this in HA → Settings → People.</div>
       </div>
     </div>
@@ -212,7 +212,7 @@ border-radius:8px;padding:9px 16px;font-size:12.5px;display:none;box-shadow:0 6p
     <div style="margin-top:14px;padding-top:12px;border-top:1px solid rgba(233,233,237,.07)">
       <a href="#" id="mqttAdvToggle" style="font-size:11px">Advanced: discovery prefix · min publish interval ▾</a>
       <div class="hidden" id="mqttAdv" style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px">
-        <div><label>Discovery prefix</label><input class="in" id="cfgHaPrefix"></div>
+        <div><label>Discovery prefix</label><input class="in" id="cfgHaPrefix" autocomplete="off"></div>
         <div><label>Min publish interval (ms)</label><input class="in" id="cfgMqttMin" type="number" min="0" max="60000"></div>
       </div>
     </div>
@@ -225,8 +225,8 @@ border-radius:8px;padding:9px 16px;font-size:12.5px;display:none;box-shadow:0 6p
     <a href="#" id="srvAdvToggle" style="font-size:11px">Re-pair with a different server ▾</a>
     <div class="hidden" id="srvAdv" style="margin-top:10px">
       <div class="grid g2">
-        <div><label>Server URL</label><input class="in" id="cfgServer" placeholder="http://192.168.1.10:8080"></div>
-        <div><label>Pairing token</label><input class="in" id="cfgToken" type="password" placeholder="(unchanged)"></div>
+        <div><label>Server URL</label><input class="in" id="cfgServer" placeholder="http://192.168.1.10:8080" autocomplete="off" spellcheck="false"></div>
+        <div><label>Pairing token</label><input class="in" id="cfgToken" type="password" placeholder="(unchanged)" autocomplete="new-password"></div>
       </div>
       <div class="grid g2" style="margin-top:8px">
         <div><label>Upload mode</label>
@@ -242,8 +242,8 @@ border-radius:8px;padding:9px 16px;font-size:12.5px;display:none;box-shadow:0 6p
   <div class="card">
     <div class="ct" style="margin-bottom:8px">Identity</div>
     <div class="grid g2">
-      <div><label>Device name</label><input class="in" id="cfgName"></div>
-      <div><label>Hostname (mDNS)</label><input class="in" id="cfgHost"></div>
+      <div><label>Device name</label><input class="in" id="cfgName" autocomplete="off"></div>
+      <div><label>Hostname (mDNS)</label><input class="in" id="cfgHost" autocomplete="off" spellcheck="false"></div>
     </div>
   </div>
   <div class="card">
@@ -261,7 +261,7 @@ border-radius:8px;padding:9px 16px;font-size:12.5px;display:none;box-shadow:0 6p
   <div class="card">
     <div class="ct" style="margin-bottom:8px">Security</div>
     <label>Web UI password (user: admin, empty = no auth)</label>
-    <input class="in" id="cfgUiPass" type="password" placeholder="(unchanged)" style="max-width:300px">
+    <input class="in" id="cfgUiPass" type="password" placeholder="(unchanged)" autocomplete="new-password" style="max-width:300px">
   </div>
   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
     <button class="btn btn-p" id="cfgSave">Save settings</button>
@@ -305,8 +305,8 @@ border-radius:8px;padding:9px 16px;font-size:12.5px;display:none;box-shadow:0 6p
   </div>
   <div class="card">
     <div class="ct" style="margin-bottom:4px">Restart</div>
-    <div class="hint" style="margin-bottom:10px">Safe anytime — buffered UPS data survives a reboot and uploads
-      afterwards. The UPS itself is never interrupted.</div>
+    <div class="hint" style="margin-bottom:10px">Safe anytime — the UPS itself is never interrupted. Data already
+      uploaded is safe on the server; with "spill buffer to flash" on, not-yet-uploaded readings survive too.</div>
     <button class="btn btn-s" id="rebootBtn">Reboot device</button>
   </div>
   <div class="card" style="box-shadow:0 0 0 1px var(--badb)">
@@ -325,7 +325,7 @@ border-radius:8px;padding:9px 16px;font-size:12.5px;display:none;box-shadow:0 6p
 <div class="toast" id="toast"></div>
 <script>
 const $=id=>document.getElementById(id);
-const api=(p,opt)=>fetch('/api/v1/'+p,opt).then(r=>{if(!r.ok)throw new Error(r.status);return r.json()});
+const api=(p,opt)=>fetch('/api/v1/'+p,opt).then(async r=>{if(!r.ok)throw new Error((await r.text()).trim()||('HTTP '+r.status));return r.json()});
 let toastTimer;
 function toast(m){const t=$('toast');t.textContent=m;t.style.display='block';
 clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',3500)}
@@ -353,7 +353,7 @@ $('hidPause').onclick=()=>{hidPaused=!hidPaused;$('hidPause').textContent=hidPau
 const UPS_LABELS={input_voltage:['Input',' V',1],output_voltage:['Output',' V',1],
 input_frequency:['Input freq',' Hz',1],output_frequency:['Output freq',' Hz',1],
 load_percent:['Load','%',0],output_watts:['Output power',' W',0],
-nominal_power_watts:['Rated',' VA',0],battery_percent:['Battery','%',0],
+nominal_power_watts:['Rated',' W',0],battery_percent:['Battery','%',0],
 runtime_seconds:['Runtime','',0],battery_voltage:['Battery volts',' V',1],
 temperature_c:['Temp',' °C',0],energy_wh:['Energy',' Wh',0]};
 const PRIMARY=['load_percent','battery_percent','runtime_seconds','output_watts','input_voltage','output_voltage'];
@@ -542,7 +542,7 @@ $('cfgSave').onclick=async()=>{
     await api('config',{method:'POST',body:JSON.stringify(cfgBody())});
     toast('Settings saved');
     $('cfgMqttPass').value='';$('cfgToken').value='';$('cfgUiPass').value='';
-  }catch(e){toast('Save failed')}
+  }catch(e){toast('Save failed: '+e.message)}
 };
 
 /* MQTT test & save: save config, then watch mqtt_connected for the verdict */
@@ -553,7 +553,7 @@ $('mqttTest').onclick=async()=>{
     $('cfgMqttPass').value='';
     mqttTesting=Date.now();
     paintMqttResult(false);
-  }catch(e){toast('Save failed')}
+  }catch(e){toast('Save failed: '+e.message)}
 };
 function paintMqttResult(connected){
   const el=$('mqttResult');

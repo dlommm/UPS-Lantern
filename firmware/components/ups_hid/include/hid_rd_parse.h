@@ -13,7 +13,7 @@
 extern "C" {
 #endif
 
-#define HID_MAX_FIELDS 128
+#define HID_MAX_FIELDS 256 // APC descriptors exceed 128 usages
 
 typedef enum {
     HID_RTYPE_INPUT = 1,

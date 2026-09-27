@@ -43,6 +43,7 @@ static int s_fail_count;
 static bool s_provisioned_mode; // started with credentials
 
 static void start_provisioning_ap(void);
+static void schedule_ap_teardown(void);
 
 static void tx_save_auto_level(void)
 {
@@ -165,6 +166,7 @@ static void wifi_event_handler(void *arg, esp_event_base_t base, int32_t id, voi
         ESP_LOGI(TAG, "connected, ip=" IPSTR, IP2STR(&ev->ip_info.ip));
         s_connected = true;
         s_fail_count = 0;
+        if (s_ap_active && s_provisioned_mode) schedule_ap_teardown();
     }
 }
 
@@ -199,6 +201,41 @@ static void start_provisioning_ap(void)
 
     s_ap_active = true;
     ESP_LOGI(TAG, "provisioning AP '%s' up (192.168.4.1)", (char *)ap_cfg.ap.ssid);
+}
+
+// The setup AP is open and hijacks DNS; once the station link works again it
+// must go away. Wait while someone is still connected to it (e.g. finishing
+// the captive-portal wizard), but not forever.
+#define AP_TEARDOWN_DELAY_US (120LL * 1000000)
+#define AP_TEARDOWN_MAX_WAITS 5
+static esp_timer_handle_t s_ap_teardown_timer;
+static int s_ap_teardown_waits;
+
+static void ap_teardown_cb(void *arg)
+{
+    if (!s_ap_active || !s_connected) return;
+    wifi_sta_list_t stations = {0};
+    if (esp_wifi_ap_get_sta_list(&stations) == ESP_OK && stations.num > 0 &&
+        ++s_ap_teardown_waits < AP_TEARDOWN_MAX_WAITS) {
+        esp_timer_start_once(s_ap_teardown_timer, AP_TEARDOWN_DELAY_US);
+        return;
+    }
+    dns_hijack_stop();
+    esp_wifi_set_mode(WIFI_MODE_STA);
+    s_ap_active = false;
+    ESP_LOGI(TAG, "WiFi stable again: setup AP closed");
+}
+
+static void schedule_ap_teardown(void)
+{
+    if (!s_ap_teardown_timer) {
+        const esp_timer_create_args_t args = {.callback = ap_teardown_cb,
+                                              .name = "ap_teardown"};
+        if (esp_timer_create(&args, &s_ap_teardown_timer) != ESP_OK) return;
+    }
+    s_ap_teardown_waits = 0;
+    esp_timer_stop(s_ap_teardown_timer);
+    esp_timer_start_once(s_ap_teardown_timer, AP_TEARDOWN_DELAY_US);
 }
 
 static void configure_sta_from_cfg(void)

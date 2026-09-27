@@ -35,8 +35,25 @@ static bool copy_bool(const cJSON *obj, const char *key, bool *dst)
     return true;
 }
 
+// Browser autofill once put a hostname into mqtt_uri; reject anything that
+// is not an explicit URL with a host so the mistake surfaces at save time.
+static bool valid_url(const char *v, const char *const *schemes)
+{
+    if (!v[0]) return true; // empty = feature off
+    for (; *schemes; schemes++) {
+        size_t n = strlen(*schemes);
+        if (strncmp(v, *schemes, n) == 0) {
+            const char *host = v + n;
+            return host[0] && host[0] != '/' && host[0] != ':' && !strpbrk(v, " \t\r\n");
+        }
+    }
+    return false;
+}
+
 static bool valid_config(const cJSON *root)
 {
+    static const char *const mqtt_schemes[] = {"mqtt://", "mqtts://", "ws://", "wss://", NULL};
+    static const char *const http_schemes[] = {"http://", "https://", NULL};
     if(!cJSON_IsObject(root))return false;
     const cJSON *v;
     cJSON_ArrayForEach(v,root){
@@ -59,6 +76,8 @@ static bool valid_config(const cJSON *root)
         if(hi>=0 && (!cJSON_IsNumber(v)||!isfinite(v->valuedouble)||v->valuedouble!=v->valueint||v->valueint<lo||v->valueint>hi))return false;
         if(strcmp(k,"wifi_tx_dbm")==0 && v->valueint>0 && v->valueint<8)return false;
         if(boolean && !cJSON_IsBool(v))return false;
+        if(strcmp(k,"mqtt_uri")==0 && !valid_url(v->valuestring,mqtt_schemes))return false;
+        if(strcmp(k,"server_url")==0 && !valid_url(v->valuestring,http_schemes))return false;
         if(strcmp(k,"hostname")==0 && (!v->valuestring[0] || strspn(v->valuestring,"abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-")!=strlen(v->valuestring)))return false;
     }
     return true;
@@ -74,8 +93,10 @@ esp_err_t app_cfg_merge_json(const cJSON *root, app_cfg_changes_t *out)
     ch.wifi |= copy_str(root, "wifi_ssid", cfg.wifi_ssid, sizeof(cfg.wifi_ssid));
     ch.wifi |= copy_str(root, "wifi_pass", cfg.wifi_pass, sizeof(cfg.wifi_pass));
 
-    ch.any |= copy_str(root, "hostname", cfg.hostname, sizeof(cfg.hostname));
-    ch.any |= copy_str(root, "device_name", cfg.device_name, sizeof(cfg.device_name));
+    // The hostname is also the MQTT client ID and topic prefix.
+    ch.mqtt |= copy_str(root, "hostname", cfg.hostname, sizeof(cfg.hostname));
+    // Device name appears in HA discovery; reconnecting republishes it.
+    ch.mqtt |= copy_str(root, "device_name", cfg.device_name, sizeof(cfg.device_name));
     ch.mqtt |= copy_str(root, "mqtt_uri", cfg.mqtt_uri, sizeof(cfg.mqtt_uri));
     ch.mqtt |= copy_str(root, "mqtt_user", cfg.mqtt_user, sizeof(cfg.mqtt_user));
     ch.mqtt |= copy_str(root, "mqtt_pass", cfg.mqtt_pass, sizeof(cfg.mqtt_pass));

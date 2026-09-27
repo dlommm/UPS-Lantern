@@ -13,13 +13,18 @@ import (
 // Broker fans messages out to any number of SSE subscribers. Slow consumers
 // drop messages rather than block ingest.
 type Broker struct {
-	mu   sync.Mutex
-	subs map[chan []byte]struct{}
+	mu        sync.Mutex
+	subs      map[chan []byte]struct{}
+	done      chan struct{}
+	closeOnce sync.Once
 }
 
 func NewBroker() *Broker {
-	return &Broker{subs: map[chan []byte]struct{}{}}
+	return &Broker{subs: map[chan []byte]struct{}{}, done: make(chan struct{})}
 }
+
+// Close ends every open stream (server shutdown); browsers reconnect.
+func (b *Broker) Close() { b.closeOnce.Do(func() { close(b.done) }) }
 
 func (b *Broker) subscribe() chan []byte {
 	ch := make(chan []byte, 256)
@@ -70,6 +75,8 @@ func (s *Server) handleStream(w http.ResponseWriter, r *http.Request) {
 	for {
 		select {
 		case <-r.Context().Done():
+			return
+		case <-s.Stream.done:
 			return
 		case <-keepalive.C:
 			fmt.Fprint(w, ": keepalive\n\n")

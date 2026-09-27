@@ -26,7 +26,8 @@ change** the UPS reports with microsecond timestamps.
   Default is realtime push to the server; configurable batched/auto modes for
   constrained WiFi. Ack/retransmit protocol — data survives WiFi and server outages.
 - **NUT emulation**: the device serves the Network UPS Tools protocol on TCP 3493 so
-  Unraid, Proxmox, Synology, TrueNAS, pfSense can gracefully shut down through it.
+  Unraid, Proxmox, Synology, TrueNAS, pfSense can gracefully shut down through it —
+  including primary/secondary setups (`PRIMARY`, `FSD`, live `NUMLOGINS`).
 - **On-device web UI**: full config editor, live dashboard, raw HID inspector,
   self-test/beeper controls, logs.
 - **Fleet server** (Docker on Unraid): device grid, sub-second dashboards
@@ -62,15 +63,17 @@ cd firmware && idf.py build          # or: idf.py -p /dev/ttyUSB0 flash monitor
 ../scripts/publish-firmware.sh http://<server>:8080   # publish for OTA + web flasher
 ```
 
-**Add a board**: open `http://<server>:8080/flash/` in Chrome/Edge, plug the S3 in
-via USB, click Install, enter WiFi when prompted, click Pair. Unplug, connect to
-the UPS. Done — it appears in the fleet dashboard and in Home Assistant.
+**Add a board**: open `https://<server>/flash/` in Chrome/Edge (WebSerial needs
+HTTPS, or `http://localhost`), plug the S3 in via USB, click Install, then
+"Provision & pair" — WiFi and fleet pairing both go over the cable. Unplug,
+connect to the UPS. Done — it appears in the fleet dashboard and in Home Assistant.
 
 ## Status
 
-Core system implemented and building: firmware (all components), fleet server
-(tested end-to-end in Docker), browser flasher. Awaiting first hardware
-validation against a real UPS. Details + backlog: `docs/ARCHITECTURE.md`.
+Running in production on CyberPower CP1500PFCLCDa units. Firmware, fleet server
+and browser flasher are complete; `go test -race`, host tests and the simulator
+(`server/cmd/upsim`) cover the server without hardware. Remaining hardware-only
+checks and backlog: `docs/ARCHITECTURE.md`.
 
 ## Hardware
 

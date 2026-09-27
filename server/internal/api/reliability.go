@@ -111,6 +111,10 @@ func (s *Server) handleConfigPreview(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad json", 400)
 		return
 	}
+	if err := validateDeviceConfig(req.Overrides); err != nil {
+		http.Error(w, err.Error(), 400)
+		return
+	}
 	before, _ := s.Store.EffectiveConfig(id)
 	profile := d.Profile
 	if req.Profile != nil {
@@ -155,31 +159,22 @@ func (s *Server) handleConfigPreview(w http.ResponseWriter, r *http.Request) {
 	for k := range after {
 		keys[k] = true
 	}
-	reboot := false
 	for k := range keys {
 		a, _ := json.Marshal(before[k])
 		b, _ := json.Marshal(after[k])
 		if string(a) == string(b) {
 			continue
 		}
-		needs := configNeedsReboot(k)
-		reboot = reboot || needs
 		old, new := before[k], after[k]
 		if secretKey(k) {
 			old = "[redacted]"
 			new = "[redacted]"
 		}
-		changes = append(changes, map[string]any{"key": k, "before": old, "after": new, "reboot_required": needs})
+		// Firmware applies every pushable setting live (WiFi and MQTT
+		// reconnect in place); none needs a reboot.
+		changes = append(changes, map[string]any{"key": k, "before": old, "after": new, "reboot_required": false})
 	}
-	writeJSON(w, map[string]any{"effective_config": redact(after), "changes": changes, "reboot_required": reboot})
-}
-func configNeedsReboot(k string) bool {
-	switch k {
-	case "poll_interval_ms", "upload_mode", "upload_interval_s":
-		return false
-	default:
-		return true
-	}
+	writeJSON(w, map[string]any{"effective_config": redact(after), "changes": changes, "reboot_required": false})
 }
 func (s *Server) handleSupport(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")

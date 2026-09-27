@@ -61,8 +61,10 @@ Request JSON includes `device`, `name`, `fw`, `ip`, `uptime_s`, `heap_free`,
 Optional health fields include `ups_attached`, `ups_stale`,
 `last_usb_read_age_s`, `usb_reconnects`, `reset_reason`, `buffer_capacity`,
 `critical_dropped`, `stack_min_bytes`, `upload_healthy`, and
-`last_upload_age_s`; also `config_error`, `command_results`, `brownout`, and
-`ups {vendor, product, serial}`. The `state` object contains the latest value
+`last_upload_age_s`; also `stack_min_task` (task owning `stack_min_bytes`, the
+lowest stack headroom on the device), `ota_rejected` (a version the bootloader
+rolled back; the device never reinstalls it and the server stops offering it),
+`config_error`, `command_results`, `brownout`, and `ups {vendor, product, serial}`. The `state` object contains the latest value
 for every currently readable UPS field; it restores current dashboard values
 after a server restart without creating synthetic historical transitions.
 Health report time is tracked separately from
@@ -87,6 +89,10 @@ Response JSON (all fields optional):
 }
 ```
 
+Pushed settings are validated by the server with the same rules as the firmware
+(`server/internal/api/config.go`); `hostname` and `server_token` are refused
+because they are the device's identity and credential.
+
 `config` is present only when `config_rev` differs from what the device
 reported — the device validates and applies it, then reports the applied
 revision or `config_error` on a later check-in. OTA is issued only to eligible
@@ -100,6 +106,20 @@ and execution status in NVS before performing side effects, so a reset does not
 repeat a self-test or beeper command. Admin command endpoints are under
 `/api/v1/admin/devices/{id}/commands`; local browser controls never connect
 directly to a device IP.
+
+## Improv serial vendor command (pairing)
+
+Besides standard Improv WiFi provisioning, the firmware accepts RPC command
+`0xA0` — payload `[len, server_url..., len, join_token...]`, answered with an
+RPC result `["ok"]` or error state `0x01`. The flasher uses it because WebSerial
+requires an HTTPS page, and HTTPS pages cannot call the board's plain-HTTP API.
+
+## NUT (TCP 3493)
+
+Read-only `upsd` subset: `LIST UPS|VAR|RW|CMD`, `GET VAR|UPSDESC|NUMLOGINS`,
+`USERNAME`/`PASSWORD`/`LOGIN`/`LOGOUT`, `PRIMARY`/`MASTER`, `FSD`, `VER`. The UPS
+is named `ups`. `FSD` adds `FSD` to `ups.status` until mains has been back for
+60 s. Up to six concurrent clients.
 
 ## Simulator
 

@@ -385,6 +385,9 @@ func (s *Store) rolloutLocked() RolloutStatus {
 			if d.Health.OTAState == "failed" || d.Health.OTAState == "rollback" {
 				reason = "canary reported update failure"
 			}
+			if d.Health.OTARejected != "" && d.Health.OTARejected == ro.Version {
+				reason = "canary rolled back the new firmware"
+			}
 			if time.Since(ro.StartedAt) > 5*time.Minute && time.Since(d.LastSeen) > 3*time.Minute {
 				reason = "canary stopped checking in"
 			}
@@ -487,7 +490,8 @@ func (s *Store) ProcessSamples(id string, samples map[string][]Sample) error {
 				kind = "power_restored"
 			}
 		}
-		if (p.field == "low_battery" || p.field == "overload" || p.field == "shutdown_imminent") && p.Value != 0 && (!had || old.Value != p.Value) {
+		if (p.field == "low_battery" || p.field == "overload" || p.field == "shutdown_imminent" ||
+			p.field == "battery_needs_replacement") && p.Value != 0 && (!had || old.Value != p.Value) {
 			kind = p.field
 		}
 		if kind == "power_lost" && active == nil {

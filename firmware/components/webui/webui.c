@@ -303,6 +303,12 @@ static esp_err_t config_post_handler(httpd_req_t *req)
     app_cfg_changes_t ch;
     esp_err_t err = app_cfg_merge_json(root, &ch);
     cJSON_Delete(root);
+    if (err == ESP_ERR_INVALID_ARG) {
+        httpd_resp_send_err(req, HTTPD_400_BAD_REQUEST,
+                            "invalid setting: check URLs (mqtt://host:port, http://host:port), "
+                            "hostname characters and value ranges");
+        return ESP_OK;
+    }
     if (err != ESP_OK) {
         httpd_resp_send_err(req, HTTPD_500_INTERNAL_SERVER_ERROR, "save failed");
         return ESP_OK;
@@ -358,7 +364,6 @@ static esp_err_t logs_handler(httpd_req_t *req)
     if (!buf) return httpd_resp_send_500(req);
     size_t n = app_log_dump(buf, cap);
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
-    set_cors(req);
     esp_err_t err = httpd_resp_send(req, buf, n);
     free(buf);
     return err;
@@ -416,6 +421,7 @@ static esp_err_t reboot_handler(httpd_req_t *req)
 {
     if (!check_auth(req)) return ESP_OK;
     if (!check_write_origin(req, false)) return ESP_OK;
+    ups_core_checkpoint(); // keeps unacknowledged history when spill is enabled
     httpd_resp_sendstr(req, "{\"ok\":true}");
     schedule_reboot();
     return ESP_OK;

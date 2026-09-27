@@ -14,7 +14,10 @@
 #include "esp_app_desc.h"
 #include "esp_wifi.h"
 
+#include "cJSON.h"
+
 #include "app_cfg.h"
+#include "app_cfg_json.h"
 #include "net_wifi.h"
 
 static const char *TAG = "improv";
@@ -44,6 +47,11 @@ static const char *TAG = "improv";
 #define CMD_GET_CURRENT_STATE 0x02
 #define CMD_GET_DEVICE_INFO 0x03
 #define CMD_GET_WIFI_NETWORKS 0x04
+// Vendor extension: fleet-server pairing over the cable. Browsers can only
+// use WebSerial from HTTPS pages, and those may not fetch the board's plain
+// HTTP API (mixed content) — so the flasher pairs here instead.
+// Payload: [len, server_url..., len, join_token...]; result: ["ok"].
+#define CMD_SET_SERVER 0xA0
 
 static const uint8_t MAGIC[6] = {'I', 'M', 'P', 'R', 'O', 'V'};
 
@@ -141,6 +149,39 @@ static void handle_wifi_settings(const uint8_t *data, uint8_t len)
     send_error(ERR_UNABLE_CONNECT);
 }
 
+static void handle_set_server(const uint8_t *data, uint8_t len)
+{
+    char url[129], token[65];
+    uint8_t url_len = len ? data[0] : 0;
+    if (len < 2 || 1 + url_len + 1 > len || url_len >= sizeof(url)) {
+        send_error(ERR_INVALID_RPC);
+        return;
+    }
+    uint8_t token_len = data[1 + url_len];
+    if (2 + url_len + token_len > len || token_len >= sizeof(token)) {
+        send_error(ERR_INVALID_RPC);
+        return;
+    }
+    memcpy(url, &data[1], url_len);
+    url[url_len] = '\0';
+    memcpy(token, &data[2 + url_len], token_len);
+    token[token_len] = '\0';
+
+    cJSON *cfg = cJSON_CreateObject();
+    cJSON_AddStringToObject(cfg, "server_url", url);
+    cJSON_AddStringToObject(cfg, "server_token", token);
+    esp_err_t err = cfg ? app_cfg_merge_json(cfg, NULL) : ESP_ERR_NO_MEM;
+    cJSON_Delete(cfg);
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "server pairing rejected: %s", esp_err_to_name(err));
+        send_error(ERR_INVALID_RPC);
+        return;
+    }
+    ESP_LOGI(TAG, "paired with fleet server %s", url);
+    const char *strs[] = {"ok"};
+    send_rpc_result(CMD_SET_SERVER, strs, 1);
+}
+
 static void handle_get_wifi_networks(void)
 {
     enum { MAX_APS = 15 };
@@ -203,6 +244,9 @@ static void handle_rpc(const uint8_t *data, uint8_t len)
     case CMD_GET_WIFI_NETWORKS:
         handle_get_wifi_networks();
         break;
+    case CMD_SET_SERVER:
+        handle_set_server(&data[2], dlen);
+        break;
     default:
         send_error(ERR_UNKNOWN_CMD);
         break;
@@ -252,7 +296,8 @@ esp_err_t improv_serial_start(void)
     esp_err_t err = uart_driver_install(IMPROV_UART, 1024, 1024, 0, NULL, 0);
     if (err != ESP_OK && err != ESP_ERR_INVALID_STATE) return err;
 
-    if (xTaskCreate(improv_task, "improv", 4096, NULL, 4, NULL) != pdPASS) {
+    // Config merges keep an app_cfg_t (~800 B) plus NVS frames on this stack.
+    if (xTaskCreate(improv_task, "improv", 6144, NULL, 4, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
     }
     ESP_LOGI(TAG, "Improv serial provisioning ready");

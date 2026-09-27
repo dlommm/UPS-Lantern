@@ -17,10 +17,14 @@ void ota_client_usb_heartbeat(void);
 // success (rollback on boot failure is handled by the bootloader).
 esp_err_t ota_client_maybe_update(const char *version, const char *url);
 
+// Version the bootloader rolled back from ("" when none). Never reinstalled.
+const char *ota_client_rejected_version(void);
+
 // True while an update is downloading/flashing.
 bool ota_client_in_progress(void);
 
-// Current state string for status APIs: "idle" | "updating" | "failed".
+// Current state string for status APIs: "idle" | "probation" | "valid" |
+// "updating" | "failed".
 const char *ota_client_state(void);
 
 #ifdef __cplusplus

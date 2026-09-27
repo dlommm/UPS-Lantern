@@ -1,5 +1,6 @@
 // Package alerts fans fleet events out to notification channels: generic
-// webhook, ntfy, Pushover, and Telegram. Config persists in data/alerts.json.
+// webhook, ntfy, Pushover, Telegram, and email (SMTP). Config persists in
+// data/alerts.json.
 package alerts
 
 import (
@@ -24,6 +25,16 @@ type Config struct {
 	PushoverUser  string `json:"pushover_user"`
 	TelegramToken string `json:"telegram_token"`
 	TelegramChat  string `json:"telegram_chat"`
+	SMTPHost      string `json:"smtp_host"`
+	SMTPPort      int    `json:"smtp_port"` // 587 STARTTLS (default), 465 implicit TLS, 25
+	SMTPUser      string `json:"smtp_user"`
+	SMTPPass      string `json:"smtp_pass"`
+	SMTPFrom      string `json:"smtp_from"`
+	SMTPTo        string `json:"smtp_to"` // comma-separated recipients
+}
+
+func (c Config) emailEnabled() bool {
+	return c.SMTPHost != "" && c.SMTPFrom != "" && c.SMTPTo != ""
 }
 
 // Event kinds that fire notifications.
@@ -31,6 +42,7 @@ var alertKinds = map[string]bool{
 	"power_lost": true, "power_restored": true, "low_battery": true,
 	"shutdown_imminent": true, "overload": true, "brownout": true,
 	"device_offline": true, "device_online": true, "coredump_uploaded": true,
+	"battery_needs_replacement": true,
 }
 
 type Notifier struct {
@@ -70,6 +82,9 @@ func (n *Notifier) Config() Config {
 }
 
 func (n *Notifier) SetConfig(c Config) error {
+	if c.SMTPPort < 0 || c.SMTPPort > 65535 {
+		return fmt.Errorf("SMTP port must be 1–65535")
+	}
 	for _, r := range c.Rules {
 		if r.DelaySeconds < 0 || r.DelaySeconds > 86400 || r.DedupSeconds < 0 || r.DedupSeconds > 604800 {
 			return fmt.Errorf("alert delay must be 0–86400 seconds and deduplication 0–604800 seconds")
@@ -136,6 +151,9 @@ func (n *Notifier) sendChannels(device, kind, detail string, only map[string]boo
 		record("telegram", n.post(
 			"https://api.telegram.org/bot"+cfg.TelegramToken+"/sendMessage",
 			"application/x-www-form-urlencoded", []byte(form.Encode()), nil))
+	}
+	if cfg.emailEnabled() && (only == nil || only["email"]) {
+		record("email", sendEmail(cfg, title, msg))
 	}
 	return results
 }

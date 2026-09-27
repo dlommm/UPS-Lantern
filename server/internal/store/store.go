@@ -49,6 +49,7 @@ type Health struct {
 	Dropped         int64              `json:"dropped"`
 	MQTT            bool               `json:"mqtt_connected"`
 	OTAState        string             `json:"ota_state,omitempty"`
+	OTARejected     string             `json:"ota_rejected,omitempty"` // version the bootloader rolled back
 	UPSAttached     *bool              `json:"ups_attached,omitempty"`
 	UPSStale        *bool              `json:"ups_stale,omitempty"`
 	LastUSBReadAgeS *int64             `json:"last_usb_read_age_s,omitempty"`
@@ -58,6 +59,7 @@ type Health struct {
 	USBReconnects   int64              `json:"usb_reconnects"`
 	WiFiReconnects  int64              `json:"wifi_reconnects"`
 	StackMinBytes   int64              `json:"stack_min_bytes"`
+	StackMinTask    string             `json:"stack_min_task,omitempty"`
 	UploadHealthy   *bool              `json:"upload_healthy,omitempty"`
 	LastUploadAgeS  *int64             `json:"last_upload_age_s,omitempty"`
 	Readings        map[string]float64 `json:"state,omitempty"`

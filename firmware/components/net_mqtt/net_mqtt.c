@@ -5,6 +5,8 @@
 
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "freertos/semphr.h"
+#include "esp_crt_bundle.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_app_desc.h"
@@ -47,12 +49,28 @@ static const field_meta_t s_meta[UPS_F_MAX] = {
     [UPS_F_ENERGY_WH]       = {"Energy", "energy", "Wh", "total_increasing", 0},
 };
 
-static esp_mqtt_client_handle_t s_client;
+// Publishing never happens on the caller's task: ups_core notifies from the
+// USB/HID tasks, and a slow broker must not stall UPS polling. Changes are
+// parked here and a dedicated task publishes them. Numeric sensors are
+// rate-limited with a trailing edge, so the latest value always reaches HA.
+static esp_mqtt_client_handle_t s_client; // guarded by s_client_lock
+static SemaphoreHandle_t s_client_lock;
+static TaskHandle_t s_pub_task;
 static volatile bool s_connected;
-static bool s_discovery_sent;
+static volatile bool s_need_sync;      // after (re)connect: discovery + all states
+static volatile bool s_need_discovery; // UPS attach/detach changed metadata
 static bool s_ups_was_attached;
-static int64_t s_last_pub_us[UPS_F_MAX];
 static char s_devid[32];
+
+static portMUX_TYPE s_pend_mux = portMUX_INITIALIZER_UNLOCKED;
+static bool s_pending[UPS_F_MAX];
+static float s_pending_val[UPS_F_MAX];
+static int64_t s_last_pub_us[UPS_F_MAX];
+
+#define CMD_SELF_TEST  (1u << 0)
+#define CMD_BEEPER_ON  (1u << 1)
+#define CMD_BEEPER_OFF (1u << 2)
+static uint32_t s_cmds; // CMD_* bits, set by the MQTT task; atomics only
 
 static void topic_state(char *buf, size_t cap, ups_field_t f)
 {
@@ -64,9 +82,9 @@ static void topic_avail(char *buf, size_t cap)
     snprintf(buf, cap, "upsmon/%s/availability", s_devid);
 }
 
-static void publish_field(ups_field_t f, float v, bool retained)
+// Publisher task only (s_client_lock held).
+static void publish_field(ups_field_t f, float v)
 {
-    if (!s_connected || !s_client) return;
     char topic[96], payload[24];
     topic_state(topic, sizeof(topic), f);
     if (ups_field_is_flag(f)) {
@@ -74,23 +92,17 @@ static void publish_field(ups_field_t f, float v, bool retained)
     } else {
         snprintf(payload, sizeof(payload), "%.*f", s_meta[f].decimals, v);
     }
-    esp_mqtt_client_publish(s_client, topic, payload, 0, 0, retained ? 1 : 0);
+    esp_mqtt_client_publish(s_client, topic, payload, 0, 0, 1);
 }
 
-// ups_core change subscription. Flags publish instantly; numeric sensors obey
-// the configured per-sensor rate limit (full resolution goes to the server
-// path, not MQTT).
+// ups_core change subscription: record only, never block.
 static void on_ups_change(ups_field_t f, float v, int64_t ts_us, void *arg)
 {
-    if (!s_connected) return;
-    if (!ups_field_is_flag(f)) {
-        app_cfg_t cfg;
-        app_cfg_get(&cfg);
-        int64_t min_gap = (int64_t)cfg.mqtt_min_interval_ms * 1000;
-        if (ts_us - s_last_pub_us[f] < min_gap) return;
-        s_last_pub_us[f] = ts_us;
-    }
-    publish_field(f, v, true);
+    portENTER_CRITICAL(&s_pend_mux);
+    s_pending[f] = true;
+    s_pending_val[f] = v;
+    portEXIT_CRITICAL(&s_pend_mux);
+    if (ups_field_is_flag(f) && s_pub_task) xTaskNotifyGive(s_pub_task);
 }
 
 static void add_device_block(cJSON *root, const app_cfg_t *cfg, const ups_info_t *info)
@@ -196,14 +208,13 @@ static void publish_discovery(void)
         }
     }
 
-    s_discovery_sent = true;
     ESP_LOGI(TAG, "HA discovery published (%d entities)", UPS_F_MAX + 2);
 }
 
 static void publish_beeper_state(void)
 {
     int b = ups_hid_beeper_state();
-    if (b < 0 || !s_connected) return;
+    if (b < 0) return;
     char topic[96];
     snprintf(topic, sizeof(topic), "upsmon/%s/state/beeper", s_devid);
     esp_mqtt_client_publish(s_client, topic, b ? "1" : "0", 0, 0, 1);
@@ -213,71 +224,128 @@ static void publish_all_states(void)
 {
     ups_field_state_t st[UPS_F_MAX];
     ups_core_get_state(st);
+    int64_t now = esp_timer_get_time();
+    portENTER_CRITICAL(&s_pend_mux);
+    memset(s_pending, 0, sizeof(s_pending)); // superseded by the snapshot
+    portEXIT_CRITICAL(&s_pend_mux);
     for (int f = 0; f < UPS_F_MAX; f++) {
-        if (st[f].seen) publish_field(f, st[f].value, true);
+        if (st[f].seen) {
+            publish_field(f, st[f].value);
+            s_last_pub_us[f] = now;
+        }
     }
 }
 
+// Publish parked changes: flags at once, numerics once their per-sensor
+// interval has elapsed (the parked value is always the newest).
+static void flush_pending(void)
+{
+    app_cfg_t cfg;
+    app_cfg_get(&cfg);
+    int64_t min_gap = (int64_t)cfg.mqtt_min_interval_ms * 1000;
+    int64_t now = esp_timer_get_time();
+    for (int f = 0; f < UPS_F_MAX; f++) {
+        bool due = false;
+        float v = 0;
+        portENTER_CRITICAL(&s_pend_mux);
+        if (s_pending[f] &&
+            (ups_field_is_flag(f) || now - s_last_pub_us[f] >= min_gap)) {
+            due = true;
+            v = s_pending_val[f];
+            s_pending[f] = false;
+        }
+        portEXIT_CRITICAL(&s_pend_mux);
+        if (due) {
+            publish_field(f, v);
+            s_last_pub_us[f] = now;
+        }
+    }
+}
+
+// Runs on the esp-mqtt task. It must not take s_client_lock: net_mqtt_apply()
+// holds that lock while esp_mqtt_client_stop() waits for this task.
 static void mqtt_event_handler(void *arg, esp_event_base_t base, int32_t id, void *data)
 {
+    esp_mqtt_event_handle_t ev = (esp_mqtt_event_handle_t)data;
     switch ((esp_mqtt_event_id_t)id) {
     case MQTT_EVENT_CONNECTED: {
-        s_connected = true;
         char avail[64], cmd_sub[96];
         topic_avail(avail, sizeof(avail));
-        esp_mqtt_client_publish(s_client, avail, "online", 0, 1, 1);
+        esp_mqtt_client_publish(ev->client, avail, "online", 0, 1, 1);
         snprintf(cmd_sub, sizeof(cmd_sub), "upsmon/%s/cmd/#", s_devid);
-        esp_mqtt_client_subscribe(s_client, cmd_sub, 1);
-        publish_discovery();
-        publish_all_states();
-        publish_beeper_state();
+        esp_mqtt_client_subscribe(ev->client, cmd_sub, 1);
+        s_connected = true;
+        s_need_sync = true;
+        if (s_pub_task) xTaskNotifyGive(s_pub_task);
         ESP_LOGI(TAG, "connected to broker");
         break;
     }
     case MQTT_EVENT_DATA: {
-        esp_mqtt_event_handle_t ev = (esp_mqtt_event_handle_t)data;
         char topic[128] = {0}, payload[16] = {0};
-        if (ev->topic_len < sizeof(topic)) {
-            memcpy(topic, ev->topic, ev->topic_len);
-        }
-        if (ev->data_len < sizeof(payload)) {
-            memcpy(payload, ev->data, ev->data_len);
-        }
+        if (ev->topic_len < (int)sizeof(topic)) memcpy(topic, ev->topic, ev->topic_len);
+        if (ev->data_len < (int)sizeof(payload)) memcpy(payload, ev->data, ev->data_len);
+        // USB control transfers block; hand commands to the publisher task.
         if (strstr(topic, "/cmd/self_test")) {
             ESP_LOGI(TAG, "HA requested self-test");
-            ups_hid_self_test(false);
+            __atomic_fetch_or(&s_cmds, CMD_SELF_TEST, __ATOMIC_SEQ_CST);
         } else if (strstr(topic, "/cmd/beeper")) {
-            bool on = payload[0] == '1' ||
-                      strcasecmp(payload, "on") == 0;
+            bool on = payload[0] == '1' || strcasecmp(payload, "on") == 0;
             ESP_LOGI(TAG, "HA requested beeper %s", on ? "on" : "off");
-            if (ups_hid_set_beeper(on) == ESP_OK) publish_beeper_state();
+            __atomic_fetch_or(&s_cmds, on ? CMD_BEEPER_ON : CMD_BEEPER_OFF, __ATOMIC_SEQ_CST);
         }
+        if (s_pub_task) xTaskNotifyGive(s_pub_task);
         break;
     }
     case MQTT_EVENT_DISCONNECTED:
         s_connected = false;
-        break;
-    case MQTT_EVENT_ERROR:
         break;
     default:
         break;
     }
 }
 
-// Detect UPS attach/detach to refresh discovery metadata (mf/mdl fields).
-static void attach_watch_task(void *arg)
+static void publisher_task(void *arg)
 {
+    int64_t last_attach_check = 0;
     while (true) {
-        vTaskDelay(pdMS_TO_TICKS(10000));
-        ups_info_t info;
-        ups_core_get_info(&info);
-        if (info.attached != s_ups_was_attached) {
-            s_ups_was_attached = info.attached;
-            if (s_connected) publish_discovery();
+        ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100));
+
+        uint32_t cmds = __atomic_exchange_n(&s_cmds, 0, __ATOMIC_SEQ_CST);
+        if (cmds & CMD_SELF_TEST) ups_hid_self_test(false);
+        bool beeper_changed = false;
+        if (cmds & (CMD_BEEPER_ON | CMD_BEEPER_OFF))
+            beeper_changed = ups_hid_set_beeper(cmds & CMD_BEEPER_ON) == ESP_OK;
+
+        int64_t now = esp_timer_get_time();
+        if (now - last_attach_check > 10000000) {
+            last_attach_check = now;
+            ups_info_t info;
+            ups_core_get_info(&info);
+            if (info.attached != s_ups_was_attached) {
+                s_ups_was_attached = info.attached;
+                s_need_discovery = true; // refresh mf/mdl metadata
+            }
         }
+
+        xSemaphoreTake(s_client_lock, portMAX_DELAY);
+        if (s_client && s_connected) {
+            if (s_need_sync) {
+                s_need_sync = s_need_discovery = false;
+                publish_discovery();
+                publish_all_states();
+                publish_beeper_state();
+            } else if (s_need_discovery) {
+                s_need_discovery = false;
+                publish_discovery();
+            }
+            if (beeper_changed) publish_beeper_state();
+            flush_pending();
+        }
+        xSemaphoreGive(s_client_lock);
     }
 }
 
+// Called with s_client_lock held.
 static esp_err_t client_start(void)
 {
     app_cfg_t cfg;
@@ -304,32 +372,52 @@ static esp_err_t client_start(void)
         },
         .session.keepalive = 30,
         .network.reconnect_timeout_ms = 5000,
+        .broker.verification.crt_bundle_attach = esp_crt_bundle_attach,
     };
     s_client = esp_mqtt_client_init(&mc);
-    if (!s_client) return ESP_FAIL;
+    if (!s_client) {
+        ESP_LOGE(TAG, "invalid broker settings (uri '%s')", cfg.mqtt_uri);
+        return ESP_FAIL;
+    }
     esp_mqtt_client_register_event(s_client, ESP_EVENT_ANY_ID, mqtt_event_handler, NULL);
-    return esp_mqtt_client_start(s_client);
+    esp_err_t err = esp_mqtt_client_start(s_client);
+    if (err != ESP_OK) {
+        esp_mqtt_client_destroy(s_client);
+        s_client = NULL;
+    }
+    return err;
+}
+
+esp_err_t net_mqtt_init(void)
+{
+    s_client_lock = xSemaphoreCreateMutex();
+    if (!s_client_lock) return ESP_ERR_NO_MEM;
+    // Publishes write to the socket on this task — including the TLS record
+    // encryption for mqtts:// — on top of discovery JSON and app_cfg_t copies.
+    if (xTaskCreate(publisher_task, "mqtt_pub", 8192, NULL, 5, &s_pub_task) != pdPASS)
+        return ESP_ERR_NO_MEM;
+    return ups_core_subscribe(on_ups_change, NULL);
 }
 
 esp_err_t net_mqtt_start(void)
 {
-    esp_err_t err = client_start();
-    if (err != ESP_OK) return err;
-    ups_core_subscribe(on_ups_change, NULL);
-    xTaskCreate(attach_watch_task, "mqtt_attach", 4096, NULL, 5, NULL);
-    return ESP_OK;
+    xSemaphoreTake(s_client_lock, portMAX_DELAY);
+    esp_err_t err = s_client ? ESP_OK : client_start();
+    xSemaphoreGive(s_client_lock);
+    return err;
 }
 
 void net_mqtt_apply(void)
 {
+    xSemaphoreTake(s_client_lock, portMAX_DELAY);
     if (s_client) {
         esp_mqtt_client_stop(s_client);
         esp_mqtt_client_destroy(s_client);
         s_client = NULL;
-        s_connected = false;
-        s_discovery_sent = false;
     }
+    s_connected = false;
     client_start();
+    xSemaphoreGive(s_client_lock);
     ESP_LOGI(TAG, "MQTT settings re-applied");
 }
 

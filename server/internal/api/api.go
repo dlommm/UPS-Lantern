@@ -113,6 +113,10 @@ func (s *Server) deviceAuth(next http.HandlerFunc) http.HandlerFunc {
 		}
 		tok := strings.TrimPrefix(auth, "Bearer ")
 		id := r.Header.Get("X-Device-Id")
+		if id != "" && !deviceIDRe.MatchString(id) {
+			http.Error(w, "invalid device id", http.StatusBadRequest)
+			return
+		}
 		if r.URL.Path == "/api/v1/checkin" {
 			body, err := io.ReadAll(io.LimitReader(r.Body, (64<<10)+1))
 			if err != nil || len(body) > 64<<10 {
@@ -130,6 +134,10 @@ func (s *Server) deviceAuth(next http.HandlerFunc) http.HandlerFunc {
 				http.Error(w, "identity mismatch", http.StatusUnauthorized)
 				return
 			}
+			if !deviceIDRe.MatchString(v.Device) {
+				http.Error(w, "invalid device id", http.StatusBadRequest)
+				return
+			}
 			id = v.Device
 			r.Body = io.NopCloser(bytes.NewReader(body))
 		}
@@ -140,6 +148,10 @@ func (s *Server) deviceAuth(next http.HandlerFunc) http.HandlerFunc {
 		next(w, r)
 	}
 }
+
+// Device IDs are firmware hostnames. They end up in URLs, file names and UI
+// markup, so anything outside the hostname alphabet is refused.
+var deviceIDRe = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$`)
 
 func (s *Server) adminAuth(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -284,12 +296,18 @@ func (s *Server) handleCheckin(w http.ResponseWriter, r *http.Request) {
 		resp["config_rev"] = rev
 	}
 	if target := s.Store.OTATarget(req.Device); target != "" && target != req.FW &&
-		req.OTAState != "updating" {
+		req.OTAState != "updating" && target != h.OTARejected {
 		if s.firmwareExists(target) {
+			// Behind a TLS reverse proxy, hand out an https URL directly
+			// instead of relying on the proxy's http→https redirect.
+			scheme := "http"
+			if r.TLS != nil || strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+				scheme = "https"
+			}
 			resp["ota"] = map[string]string{
 				"version": target,
-				"url": fmt.Sprintf("http://%s/firmware/%s/ups_monitor.bin",
-					r.Host, target),
+				"url": fmt.Sprintf("%s://%s/firmware/%s/ups_monitor.bin",
+					scheme, r.Host, target),
 			}
 		}
 	}
@@ -349,8 +367,16 @@ func (s *Server) handleDeviceConfig(w http.ResponseWriter, r *http.Request) {
 		Overrides map[string]any `json:"overrides"`
 		TargetFW  *string        `json:"target_fw"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil {
 		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if err := validateDeviceConfig(req.Overrides); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
+	if req.TargetFW != nil && *req.TargetFW != "" && !s.firmwareExists(*req.TargetFW) {
+		http.Error(w, "unknown firmware version for pin", http.StatusBadRequest)
 		return
 	}
 	id := r.PathValue("id")
@@ -385,8 +411,12 @@ func (s *Server) handleProfileSet(w http.ResponseWriter, r *http.Request) {
 		Name     string         `json:"name"`
 		Settings map[string]any `json:"settings"`
 	}
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Name == "" {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 64<<10)).Decode(&req); err != nil || req.Name == "" {
 		http.Error(w, "bad json", http.StatusBadRequest)
+		return
+	}
+	if err := validateDeviceConfig(req.Settings); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	if err := s.Store.SetProfile(req.Name, req.Settings); err != nil {
@@ -642,7 +672,7 @@ func (s *Server) handleFirmwareList(w http.ResponseWriter, r *http.Request) {
 		}
 		out = append(out, fw{Version: e.Name(), Size: st.Size()})
 	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Version > out[j].Version })
+	sort.Slice(out, func(i, j int) bool { return compareVersions(out[i].Version, out[j].Version) > 0 })
 	rollout := s.Store.RolloutVersion()
 	for i := range out {
 		out[i].Rollout = out[i].Version == rollout
@@ -669,18 +699,46 @@ func (s *Server) handleFirmwareUpload(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad file name", http.StatusBadRequest)
 		return
 	}
+	const maxImage = 8 << 20 // flash size
+	data, err := io.ReadAll(io.LimitReader(r.Body, maxImage+1))
+	if err != nil {
+		http.Error(w, "read error", http.StatusBadRequest)
+		return
+	}
+	if len(data) > maxImage {
+		http.Error(w, "image larger than 8 MB flash", http.StatusRequestEntityTooLarge)
+		return
+	}
+	if err := validateFirmwareFile(name, version, data); err != nil {
+		http.Error(w, err.Error(), http.StatusBadRequest)
+		return
+	}
 	dir := filepath.Join(s.firmwareDir(), version)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	f, err := os.Create(filepath.Join(dir, name))
+	// Devices may be downloading the previous file right now: publish atomically.
+	tmp, err := os.CreateTemp(dir, "."+name+".*")
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-	defer f.Close()
-	if _, err := io.Copy(f, io.LimitReader(r.Body, 8<<20)); err != nil {
+	_, err = tmp.Write(data)
+	if err == nil {
+		err = tmp.Sync()
+	}
+	if cerr := tmp.Close(); err == nil {
+		err = cerr
+	}
+	if err == nil {
+		err = os.Chmod(tmp.Name(), 0o644)
+	}
+	if err == nil {
+		err = os.Rename(tmp.Name(), filepath.Join(dir, name))
+	}
+	if err != nil {
+		os.Remove(tmp.Name())
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
@@ -720,8 +778,7 @@ func (s *Server) handleFlashManifest(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "no firmware uploaded yet", http.StatusNotFound)
 		return
 	}
-	sort.Strings(versions)
-	latest := versions[len(versions)-1]
+	latest := s.flashVersion(versions)
 	dir := filepath.Join(s.firmwareDir(), latest)
 
 	var parts []map[string]any
@@ -752,4 +809,22 @@ func (s *Server) handleFlashManifest(w http.ResponseWriter, r *http.Request) {
 			{"chipFamily": "ESP32-S3", "parts": parts},
 		},
 	})
+}
+
+// flashVersion picks the image new boards are flashed with: the fleet-wide
+// rollout target once promoted, otherwise the newest version that is not an
+// unproven canary or a halted rollout.
+func (s *Server) flashVersion(versions []string) string {
+	sort.Slice(versions, func(i, j int) bool { return compareVersions(versions[i], versions[j]) < 0 })
+	ro := s.Store.RolloutStatus()
+	if ro.Phase == "fleet" && s.firmwareExists(ro.Version) {
+		return ro.Version
+	}
+	for i := len(versions) - 1; i >= 0; i-- {
+		if (ro.Phase == "canary" || ro.Phase == "halted") && versions[i] == ro.Version && i > 0 {
+			continue
+		}
+		return versions[i]
+	}
+	return versions[len(versions)-1]
 }

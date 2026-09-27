@@ -12,11 +12,14 @@
 package main
 
 import (
+	"context"
+	"errors"
 	"io"
 	"log"
 	"net/http"
 	"os"
-
+	"os/signal"
+	"syscall"
 	"time"
 
 	"upsmond/internal/alerts"
@@ -99,6 +102,30 @@ func main() {
 		}
 	}()
 
-	log.Printf("upsmond listening on %s (data=%s, vm=%s)", addr, dataDir, vmURL)
-	log.Fatal(http.ListenAndServe(addr, srv.Mux))
+	httpSrv := &http.Server{
+		Addr:    addr,
+		Handler: srv.Mux,
+		// No WriteTimeout: the admin SSE stream is long-lived by design.
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       2 * time.Minute, // firmware uploads over slow links
+		IdleTimeout:       2 * time.Minute,
+	}
+	httpSrv.RegisterOnShutdown(srv.Stream.Close)
+	go func() {
+		stop := make(chan os.Signal, 1)
+		signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+		<-stop
+		log.Printf("shutting down")
+		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
+		defer cancel()
+		// In-flight check-ins and uploads finish; unacknowledged uploads are
+		// retried by devices, so nothing is lost if the deadline passes.
+		httpSrv.Shutdown(ctx)
+		notifier.Close()
+	}()
+
+	log.Printf("upsmond %s listening on %s (data=%s, vm=%s)", version, addr, dataDir, vmURL)
+	if err := httpSrv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
+		log.Fatal(err)
+	}
 }

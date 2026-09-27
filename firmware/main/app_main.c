@@ -80,6 +80,7 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_event_handler_register(IP_EVENT, IP_EVENT_STA_GOT_IP,
                                                on_got_ip, NULL));
     ESP_ERROR_CHECK(ups_core_init());
+    ESP_ERROR_CHECK(net_mqtt_init());
     ESP_ERROR_CHECK(net_wifi_start());
     ESP_ERROR_CHECK(webui_start());
     ESP_ERROR_CHECK(ups_hid_start());

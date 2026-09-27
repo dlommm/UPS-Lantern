@@ -28,7 +28,8 @@
     then click Install. When asked, pick the port named like
     <b>"USB Single Serial"</b> / <b>CP210x</b> / <b>CH340</b> — <em>not</em>
     "USB JTAG/serial debug unit" (that's the board's other USB port).
-    After flashing, the installer asks for your WiFi — enter it there.
+    If the installer offers WiFi setup afterwards, skip it — step 2 does WiFi
+    and pairing together.
   </p>
   <esp-web-install-button manifest="/flash/manifest.json">
     <button class="btn" slot="activate">Connect &amp; Install</button>
@@ -57,8 +58,8 @@
   <p class="muted" style="margin-bottom:.8rem">
     Click once. Your <a href="/#" title="Fleet → Add Device tab">saved WiFi
     networks</a> are pushed to the board over the USB cable (no typing), and the
-    board is paired with this server. If the installer's own WiFi dialog pops up
-    after flashing, just skip/close it — this step handles WiFi.
+    board is paired with this server — both over the same cable, so it works
+    even when this page can't reach the board over the network.
   </p>
   <button class="btn" id="pairBtn">Provision &amp; pair</button>
   <p id="pairStatus" class="muted" style="margin-top:.7rem"></p>
