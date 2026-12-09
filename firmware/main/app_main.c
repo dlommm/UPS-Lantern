@@ -94,6 +94,6 @@ void app_main(void)
 
     app_cfg_t cfg;
     app_cfg_get(&cfg);
-    ESP_LOGI(TAG, "UPS Monitor booted (%s), provisioned=%d",
+    ESP_LOGI(TAG, "UPS Lantern booted (%s), provisioned=%d",
              cfg.hostname, app_cfg_is_provisioned());
 }

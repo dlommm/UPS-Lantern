@@ -158,7 +158,7 @@ func (s *Server) adminAuth(next http.HandlerFunc) http.HandlerFunc {
 		if s.AdminPass != "" {
 			_, pass, ok := r.BasicAuth()
 			if !ok || subtle.ConstantTimeCompare([]byte(pass), []byte(s.AdminPass)) != 1 {
-				w.Header().Set("WWW-Authenticate", `Basic realm="upsmond"`)
+				w.Header().Set("WWW-Authenticate", `Basic realm="UPS Lantern"`)
 				http.Error(w, "unauthorized", http.StatusUnauthorized)
 				return
 			}
@@ -802,7 +802,7 @@ func (s *Server) handleFlashManifest(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, map[string]any{
-		"name":                     "ESP32 UPS Monitor",
+		"name":                     "UPS Lantern",
 		"version":                  latest,
 		"new_install_prompt_erase": true,
 		"builds": []map[string]any{

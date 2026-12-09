@@ -15,15 +15,27 @@ const CMD_SET_SERVER = 0xA0; // vendor extension, firmware ≥ 0.4.0
 const STATE_PROVISIONED = 0x04;
 const ERR_UNABLE_CONNECT = 0x03;
 
-// Warn up front when the server has no firmware published yet.
+const pairButton = document.getElementById('pairBtn');
+const installButton = document.getElementById('installButton');
+const serialUnavailable = !window.isSecureContext
+  ? 'Use HTTPS or localhost to connect to the board over USB.'
+  : !navigator.serial ? 'Use a desktop browser with Web Serial, such as Chrome or Edge.' : '';
+if (serialUnavailable) {
+  document.getElementById('installStatus').textContent = serialUnavailable;
+  installButton.hidden = true;
+  pairButton.disabled = true;
+}
+
+// Leave pairing available for boards that already have firmware.
 (async () => {
   try {
-    const r = await fetch('/flash/manifest.json');
-    if (r.status === 404) {
+    const response = await fetch('/flash/manifest.json');
+    if (response.status === 404) {
       document.getElementById('pubOrigin').textContent = location.origin;
-      document.getElementById('fwWarning').style.display = 'block';
+      document.getElementById('fwWarning').hidden = false;
+      installButton.hidden = true;
     }
-  } catch (e) { /* install button will surface it */ }
+  } catch (_) { /* The installer can report connection errors. */ }
 })();
 
 function buildPacket(type, data) {
@@ -184,19 +196,26 @@ async function pairWithServer(deviceURL) {
   if (!r.ok) throw new Error('pair-http-' + r.status);
 }
 
-document.getElementById('pairBtn').onclick = async () => {
-  if (!navigator.serial) return status('Web Serial unsupported — use Chrome/Edge.');
-
-  let nets = [];
-  try { nets = await (await fetch('/api/v1/admin/wifi')).json(); } catch (e) {}
-
+pairButton.onclick = async () => {
+  pairButton.disabled = true;
   let port;
   try {
     status('Pick the board’s serial port (USB Single Serial)…');
+    // The browser requires a user gesture. Open the chooser before network requests.
     port = await navigator.serial.requestPort();
     await port.open({ baudRate: 115200 });
-  } catch (e) { return status('No port selected, or the port is in use by another app.'); }
+    await provisionAndPair(port);
+  } catch (e) {
+    status(e.name === 'NotFoundError'
+      ? 'No serial port selected. Choose Provision & pair to try again.'
+      : !port ? 'Could not open the serial chooser. Reload the page and try again.'
+      : 'Serial connection failed. Close other apps using the port, reconnect the board, and try again.');
+  } finally {
+    pairButton.disabled = false;
+  }
+};
 
+async function provisionAndPair(port) {
   const imp = new Improv(port);
   imp.start();
   try {
@@ -212,7 +231,15 @@ document.getElementById('pairBtn').onclick = async () => {
 
     let deviceURL = st.url;
     if (st.state !== STATE_PROVISIONED) {
-      if (!nets.length) {
+      let nets;
+      try {
+        const response = await fetch('/api/v1/admin/wifi');
+        if (!response.ok) throw new Error('Could not load saved WiFi networks');
+        nets = await response.json();
+      } catch (_) {
+        return status('Could not load saved WiFi networks from the fleet server. Check that you are signed in, then try again.');
+      }
+      if (!nets?.length) {
         return status('The board has no WiFi and no networks are saved on the ' +
           'server. Add your WiFi under Fleet → Add Device → Saved WiFi networks, ' +
           'then click Pair again.');
@@ -237,7 +264,7 @@ document.getElementById('pairBtn').onclick = async () => {
       }
     }
 
-    const done = '✅ WiFi provisioned and paired! The device appears on the fleet ' +
+    const done = 'WiFi is connected and fleet pairing is complete. The device appears on the fleet ' +
       'dashboard within a minute. You can unplug it and connect it to the UPS.';
     let token;
     try { token = await joinToken(); }
@@ -251,12 +278,10 @@ document.getElementById('pairBtn').onclick = async () => {
       await pairWithServer(deviceURL);
       status(done);
     } catch (e) {
-      status(`WiFi is up (board at ${deviceURL}) but pairing failed: this board's ` +
-        'firmware predates cable pairing and the browser blocked the network request. ' +
-        'Click Install to update the firmware, or pair manually in the board’s web UI ' +
-        '(Settings → Fleet server).');
+      status(`WiFi is connected${deviceURL ? ' at '+deviceURL : ''}, but fleet pairing failed. ` +
+        'Try updating the firmware with Install or pair manually in the board’s web UI (Settings → Fleet server).');
     }
   } finally {
     await imp.close();
   }
-};
+}

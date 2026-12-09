@@ -1,8 +1,8 @@
-# ESP32-S3 UPS Monitor — Architecture & Implementation Plan
+# UPS Lantern architecture and implementation plan
 
 ## Context
 
-Greenfield project in `/home/dlomm/Projects/Applications/esp32-ups-mon`. Goal: an ESP32-S3 device that plugs into a UPS's USB port and monitors it, with:
+UPS Lantern runs on an ESP32-S3 that plugs into the UPS's USB port. It provides:
 
 - **Home Assistant integration** via MQTT (auto-discovery, no custom component needed)
 - **Realtime, high-resolution capture** — record *every* value change the UPS reports (100W → 101W), timestamped to the millisecond, and push it to the server **immediately by default**; a config option lets constrained-WiFi users switch to interval batching. In all modes a RAM buffer holds unacknowledged records so **no data is lost** on WiFi/server hiccups
@@ -18,7 +18,7 @@ Decisions already made with the user: USB host (HID) link to UPS, ESP-IDF firmwa
 ## Repository layout (monorepo)
 
 ```
-esp32-ups-mon/
+UPS-Lantern/
 ├── firmware/              # ESP-IDF project (C, IDF v5.3+)
 │   ├── main/
 │   ├── components/

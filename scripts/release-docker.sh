@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
-# Build the upsmond server image and push it to the registry, tagged with both
+# Build the UPS Lantern server image and push it to the registry, tagged with both
 # the current version (from the root VERSION file) and `latest`.
 #
 # Usage: scripts/release-docker.sh [registry-image]
-#   default image: registry.ohhcloud.com/dlomm/esp32-ups-mon
+#   default image: ghcr.io/dlommm/ups-lantern
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
-IMAGE="${1:-registry.ohhcloud.com/dlomm/esp32-ups-mon}"
+IMAGE="${1:-ghcr.io/dlommm/ups-lantern}"
 VERSION=$(tr -d '[:space:]' < "$ROOT/VERSION")
 
 # Bundle firmware artifacts into the image when a build exists.
@@ -25,8 +25,7 @@ else
 fi
 
 echo "==> building $IMAGE:$VERSION (+ latest)"
-# --provenance=false: the registry rejects BuildKit attestation manifests
-# ("blob unknown to registry" on push) — plain image manifests only.
+# Publish plain image manifests for container clients that expect them.
 docker build --provenance=false -f "$ROOT/deploy/Dockerfile.server" \
     -t "$IMAGE:$VERSION" -t "$IMAGE:latest" "$ROOT"
 

@@ -1,4 +1,4 @@
-/* upsmond fleet UI — console design (design_handoff_ups_ui).
+/* UPS Lantern fleet UI — console design (design_handoff_ups_ui).
    Vanilla JS: hash routing, per-page render + poll, uPlot charts, SSE live stream. */
 
 const $ = id => document.getElementById(id);
@@ -90,6 +90,7 @@ const state = {
   server: null,             // /admin/status
   liveSecs: 5,              // fleet auto-refresh: 2/5/15/0(off)
   lastUpdated: 0,
+  deviceLoadFailed: false,
   drain: {},                // id → {batt, ts, rate}  (%/min while discharging)
   sparks: {},               // id → {t, ys}
   energyToday: {},          // id → {t, wh}
@@ -103,6 +104,9 @@ const state = {
 };
 let plots = [];             // live uPlot instances (destroyed on nav)
 let pageTimers = [];        // per-page intervals
+let pageGeneration = 0;
+let deviceRequest;
+let liveFrame = 0;
 let sse = null;             // Live page EventSource
 
 function clearPage() {
@@ -111,19 +115,31 @@ function clearPage() {
   plots.forEach(p => p.destroy());
   plots = [];
   if (sse) { sse.close(); sse = null; }
+  cancelAnimationFrame(liveFrame);
+  liveFrame = 0;
 }
 const every = (ms, fn) => { pageTimers.push(setInterval(fn, ms)); };
 
 /* ---------- shared data polling ---------- */
 
-async function loadDevices() {
+function loadDevices() {
+  if (!deviceRequest) {
+    deviceRequest = fetchDevices().finally(() => { deviceRequest = null; });
+  }
+  return deviceRequest;
+}
+
+async function fetchDevices() {
   try {
     const devices = await api('devices');
     // battery drain rate tracking (%/min) for on-battery devices
     const now = Date.now();
     for (const d of devices) {
       const b = live(d, 'battery_percent');
-      if (b == null) continue;
+      if (b == null || statusOf(d) !== 'onbatt') {
+        delete state.drain[d.id];
+        continue;
+      }
       const prev = state.drain[d.id];
       if (prev && b < prev.batt && now - prev.ts > 5000) {
         state.drain[d.id] = { batt: b, ts: now, rate: (prev.batt - b) / ((now - prev.ts) / 60000) };
@@ -133,8 +149,9 @@ async function loadDevices() {
     }
     state.devices = devices;
     state.lastUpdated = now;
+    state.deviceLoadFailed = false;
     updateChrome();
-  } catch (e) { /* server unreachable; keep last data */ }
+  } catch (e) { state.deviceLoadFailed = true; }
 }
 
 async function loadServerStatus() {
@@ -161,63 +178,108 @@ function updateChrome() {
 function navigate(page, deviceId) {
   location.hash = deviceId ? `#/device/${encodeURIComponent(deviceId)}` : `#/${page}`;
 }
-function route() {
+function route(event) {
   const h = location.hash.replace(/^#\/?/, '');
   const [p, arg] = h.split('/');
   clearPage();
+  const generation = ++pageGeneration;
   state.deviceId = null;
   if (p === 'device' && arg) {
-    state.page = 'fleet';
-    state.deviceId = decodeURIComponent(arg);
-  } else {
-    state.page = ['fleet', 'live', 'analytics', 'events', 'profiles', 'firmware', 'alerts', 'add'].includes(p) ? p : 'fleet';
+    try { state.deviceId = decodeURIComponent(arg); } catch (_) { /* malformed route */ }
   }
-  document.querySelectorAll('#sideNav .nav-item').forEach(el =>
-    el.classList.toggle('active', el.dataset.page === (state.page === 'alerts' ? 'alerts' : state.page)));
-  document.querySelectorAll('#tabbar button').forEach(el =>
-    el.classList.toggle('active', el.dataset.page === state.page));
+  state.page = ['fleet', 'live', 'analytics', 'events', 'profiles', 'firmware', 'alerts', 'add'].includes(p) ? p : 'fleet';
+
+  const more = $('mobileMore');
+  more.open = false;
+  more.classList.toggle('active', Boolean(more.querySelector(`[data-page="${state.page}"]`)));
+  document.querySelectorAll('#sideNav a, #tabbar a').forEach(el => {
+    const active = el.dataset.page === state.page;
+    el.classList.toggle('active', active);
+    if (active) el.setAttribute('aria-current', state.deviceId ? 'location' : 'page');
+    else el.removeAttribute('aria-current');
+  });
   const render = {
     fleet: state.deviceId ? renderDevice : renderFleet,
     live: renderLive, analytics: renderAnalytics, events: renderEvents,
     alerts: renderEvents, profiles: renderProfiles, firmware: renderFirmware, add: renderAdd,
   }[state.page];
-  render();
+  const content = $('content');
+  content.innerHTML = '<p class="muted" role="status">Loading…</p>';
+  if (event?.type === 'hashchange') {
+    window.scrollTo(0, 0);
+    content.focus({ preventScroll: true });
+  }
+  render().catch(error => {
+    if (generation !== pageGeneration) return;
+    console.error(error);
+    content.innerHTML = '<h1 class="page-title">Page unavailable</h1><p class="muted">Reload the page to try again.</p>';
+  });
 }
 window.addEventListener('hashchange', route);
-document.querySelectorAll('#sideNav .nav-item, #tabbar button').forEach(el =>
-  el.onclick = () => navigate(el.dataset.page));
+$('skipLink').onclick = event => {
+  event.preventDefault();
+  $('content').focus();
+};
+$('mobileMore').addEventListener('keydown', event => {
+  if (event.key === 'Escape' && $('mobileMore').open) {
+    $('mobileMore').open = false;
+    $('mobileMore').querySelector('summary').focus();
+  }
+});
+document.addEventListener('click', event => {
+  const more = $('mobileMore');
+  if (!more.contains(event.target) || event.target.closest('a')) more.open = false;
+});
 
 /* ================================================================
    Fleet (mockup 1b)
    ================================================================ */
 
 async function renderFleet() {
+  const generation = pageGeneration;
   const c = $('content');
   c.innerHTML = `
   <div class="page-head">
-    <span class="page-title">Fleet</span>
-    <span class="page-sub" id="fleetSub"></span>
-    <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
-      <button class="live-toggle" id="liveToggle"></button>
-      <button class="btn btn-primary" onclick="navigate('add')">+ Add device</button>
+    <h1 class="page-title">Fleet</h1>
+    <div class="fleet-controls">
+      <label for="liveInterval">Refresh</label>
+      <select class="input" id="liveInterval">
+        <option value="2">Every 2 s</option>
+        <option value="5">Every 5 s</option>
+        <option value="15">Every 15 s</option>
+        <option value="0">Paused</option>
+      </select>
+      <button class="btn btn-secondary" id="manualRefresh">Refresh now</button>
+      <a class="btn btn-primary" href="#/add">Add device</a>
     </div>
+    <p class="page-sub" id="fleetSub">Loading devices…</p>
   </div>
-  <div class="grid-4" id="fleetStats" style="margin-bottom:14px"></div>
+  <div class="grid-4 card fleet-stats" id="fleetStats"></div>
   <div class="alerts-grid" id="fleetAlerts" style="margin-bottom:16px"></div>
-  <div class="card desktop-only" style="padding:6px 16px 10px">
+  <div class="card desktop-only fleet-table" role="region" aria-label="UPS devices" tabindex="0">
     <table class="table" id="fleetTable">
-      <thead><tr><th style="width:26px"></th><th>Device</th><th>UPS</th><th>Status</th>
-        <th>Load</th><th>Battery</th><th>Output</th><th style="width:88px">1 h</th>
-        <th>FW</th><th>Signal</th><th>Seen</th></tr></thead>
+      <thead><tr><th scope="col" colspan="2">Device</th><th scope="col">UPS model</th><th scope="col">Power status</th>
+        <th scope="col">Load</th><th scope="col">Battery</th><th scope="col">Output</th><th scope="col">1 h trend</th>
+        <th scope="col">Firmware</th><th scope="col">Signal</th><th scope="col">Last seen</th></tr></thead>
       <tbody id="fleetRows"><tr><td colspan="11" class="muted">Loading…</td></tr></tbody>
     </table>
   </div>
-  <div id="fleetList" style="display:none"></div>`;
-  if (matchMedia('(max-width: 720px)').matches) {
-    $('fleetList').style.display = 'block';
-  }
-  drawLiveToggle();
+  <div id="fleetList" class="card">Loading devices…</div>`;
+  $('liveInterval').value = state.liveSecs;
+  $('liveInterval').onchange = () => {
+    state.liveSecs = Number($('liveInterval').value);
+    schedFleet();
+    if (state.liveSecs) loadDevices().then(paintFleet);
+  };
+  $('manualRefresh').onclick = async () => {
+    await loadDevices();
+    if (generation !== pageGeneration) return;
+    paintFleet();
+    refreshSparks();
+    refreshEnergyToday();
+  };
   await loadDevices();
+  if (generation !== pageGeneration) return;
   paintFleet();
   refreshSparks();
   refreshEnergyToday();
@@ -235,30 +297,26 @@ function schedFleet() {
   every(10000, () => { const el = $('fleetSub'); if (el) paintFleetSub(); });
 }
 
-function drawLiveToggle() {
-  const b = $('liveToggle');
-  if (!b) return;
-  b.className = 'live-toggle' + (state.liveSecs ? '' : ' off');
-  b.innerHTML = state.liveSecs
-    ? `<span class="dot dot-sm dot-ok glow"></span>Live · ${state.liveSecs} s ▾`
-    : `<span class="dot dot-sm dot-idle"></span>Paused ▾`;
-  b.onclick = () => {
-    const cycle = [2, 5, 15, 0];
-    state.liveSecs = cycle[(cycle.indexOf(state.liveSecs) + 1) % cycle.length];
-    drawLiveToggle();
-    schedFleet();
-    if (state.liveSecs) { loadDevices().then(paintFleet); }
-  };
+function paintFleetSub() {
+  const counts = `${state.devices.filter(d => d.online).length} of ${state.devices.length} monitors connected`;
+  const updated = state.lastUpdated ? `Updated ${agoPhrase(state.lastUpdated)}` : 'Loading devices…';
+  const status = state.deviceLoadFailed
+    ? (state.lastUpdated ? `Fleet refresh failed. Showing data from ${agoPhrase(state.lastUpdated)}.` : 'Could not load devices. Use Refresh now to retry.')
+    : updated;
+  $('fleetSub').textContent = state.lastUpdated ? `${counts} · ${status}` : status;
 }
 
-function paintFleetSub() {
-  const online = state.devices.filter(d => d.online).length;
-  const upd = state.liveSecs ? 'updated ' + ago(new Date(state.lastUpdated).toISOString())
-    : `updated ${ago(new Date(state.lastUpdated).toISOString())} · <a href="#" id="manualRefresh">refresh</a>`;
-  $('fleetSub').innerHTML = `${online} of ${state.devices.length} online · ${upd}`;
-  const mr = $('manualRefresh');
-  if (mr) mr.onclick = e => { e.preventDefault(); loadDevices().then(paintFleet); };
+const fleetMarkup = new WeakMap();
+function updateFleetRows(container, html) {
+  if (fleetMarkup.get(container) === html) return;
+  const focus = container.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
+  container.innerHTML = html;
+  fleetMarkup.set(container, html);
+  if (focus) [...container.querySelectorAll('a')].find(link => link.getAttribute('href') === focus)?.focus({ preventScroll: true });
 }
+
+const deviceLink = d => `#/device/${encodeURIComponent(d.id)}`;
+const fleetStatusLabels = { online: 'On line', onbatt: 'On battery', offline: 'Offline', stale: 'UPS data stale', disconnected: 'UPS disconnected', unknown: 'Power unknown' };
 
 function paintFleet() {
   if (!$('fleetRows')) return;
@@ -266,16 +324,19 @@ function paintFleet() {
 
   // stat cards
   const on = state.devices.filter(d => d.online);
-  const watts = on.reduce((a, d) => a + (live(d, 'output_watts') || 0), 0);
+  const outputs = on.map(d => live(d, 'output_watts')).filter(Number.isFinite);
+  const watts = outputs.length ? outputs.reduce((a, b) => a + b, 0) : null;
   const onBatt = state.devices.filter(d => statusOf(d) === 'onbatt');
   const batts = on.map(d => live(d, 'battery_percent')).filter(v => v != null);
   const avgBatt = batts.length ? Math.round(batts.reduce((a, b) => a + b) / batts.length) : null;
-  const kwh = Object.values(state.energyToday).reduce((a, e) => a + (e.wh || 0), 0) / 1000;
+  const today = new Date().toDateString();
+  const energy = state.devices.map(d => state.energyToday[d.id]).filter(e => e?.day === today);
+  const kwh = energy.length ? energy.reduce((a, e) => a + e.wh, 0) / 1000 : null;
   $('fleetStats').innerHTML = `
-    <div class="card stat"><div class="v-lg">${r1(watts / 1000)} <span class="unit">kW</span></div><div class="k">Fleet output now</div></div>
-    <div class="card stat"><div class="v-lg">${kwh ? r1(kwh) : '–'} <span class="unit">kWh</span></div><div class="k">Energy today</div></div>
-    <div class="card stat"><div class="v-lg${onBatt.length ? ' warn-text' : ''}" ${onBatt.length ? 'style="color:var(--warn)"' : ''}>${onBatt.length}</div><div class="k">On battery</div></div>
-    <div class="card stat"><div class="v-lg">${avgBatt ?? '–'} <span class="unit">%</span></div><div class="k">Avg battery charge</div></div>`;
+    <div class="stat"><div class="v-lg">${watts == null ? '–' : watts < 1000 ? Math.round(watts) : r1(watts / 1000)} <span class="unit">${watts >= 1000 ? 'kW' : 'W'}</span></div><div class="k">Fleet output now</div></div>
+    <div class="stat"><div class="v-lg">${kwh == null ? '–' : r1(kwh)} <span class="unit">kWh</span></div><div class="k">Energy today</div></div>
+    <div class="stat"><div class="v-lg${onBatt.length ? ' warn-text' : ''}" ${onBatt.length ? 'style="color:var(--warn-text)"' : ''}>${onBatt.length}</div><div class="k">On battery</div></div>
+    <div class="stat"><div class="v-lg">${avgBatt ?? '–'} <span class="unit">%</span></div><div class="k">Avg battery charge</div></div>`;
 
   // alert cards
   const cards = [];
@@ -287,8 +348,8 @@ function paintFleet() {
     const lost = state.events.find(e => e.device === d.id && /lost|battery/.test(e.kind));
     cards.push(`<div class="alert-card a-warn">
       <div style="min-width:0">
-        <div style="display:flex;align-items:center;gap:8px">
-          <span style="font-size:13.5px;font-weight:600">${esc(name(d))}</span>
+        <div class="fleet-alert-title">
+          <a href="${deviceLink(d)}">${esc(name(d))}</a>
           <span class="tag tag-warn">ON BATTERY</span></div>
         <div style="font-size:11.5px;color:var(--text-2);margin-top:3px">
           ${lost ? 'Power lost ' + new Date(lost.ts).toLocaleTimeString() : 'Running on battery'}${rate ? ` · draining ${r1(rate)} %/min` : ''}${w != null ? ` at ${Math.round(w)} W` : ''}</div>
@@ -301,17 +362,15 @@ function paintFleet() {
   for (const d of state.devices.filter(x => statusOf(x) === 'offline')) {
     cards.push(`<div class="alert-card a-bad">
       <div style="min-width:0">
-        <div style="display:flex;align-items:center;gap:8px">
-          <span style="font-size:13.5px;font-weight:600">${esc(name(d))}</span>
+        <div class="fleet-alert-title">
+          <a href="${deviceLink(d)}">${esc(name(d))}</a>
           <span class="tag tag-bad">OFFLINE</span></div>
         <div style="font-size:11.5px;color:var(--text-2);margin-top:3px">
           Last seen ${agoPhrase(d.last_seen)} · fw ${esc(d.fw || '–')} · last RSSI ${d.health?.rssi ? d.health.rssi + ' dBm' : '–'}</div>
       </div>
-      <div style="margin-left:auto;flex:none">
-        <button class="btn btn-ghost" onclick="navigate('fleet','${esc(d.id)}')">Troubleshoot</button>
-      </div></div>`);
+    </div>`);
   }
-  $('fleetAlerts').innerHTML = cards.join('');
+  updateFleetRows($('fleetAlerts'), cards.join(''));
   $('fleetAlerts').style.display = cards.length ? '' : 'none';
 
   // device table
@@ -319,16 +378,15 @@ function paintFleet() {
     const st = statusOf(d);
     const load = live(d, 'load_percent'), batt = live(d, 'battery_percent'), w = live(d, 'output_watts');
     const dot = st === 'online' ? 'dot-ok' : st === 'onbatt' ? 'dot-warn' : 'dot-bad';
-    const stTxt = st === 'online' ? '<span style="font-size:11px;color:var(--ok)">online</span>'
-      : st === 'onbatt' ? '<span style="font-size:11px;color:var(--warn-text)">on battery</span>'
-      : `<span style="font-size:11px;color:var(--bad-text)">${esc(st)}</span>`;
+    const statusColor = st === 'online' ? 'ok-text' : st === 'onbatt' ? 'warn-text' : 'bad-text';
+    const stTxt = `<span class="${statusColor}">${fleetStatusLabels[st] || st}</span>`;
     const spark = state.sparks[d.id]?.ys?.length
       ? sparkSVG(state.sparks[d.id].ys, 76, 18, st === 'onbatt' ? 'oklch(0.78 0.1 80)' : '#968ae0')
       : '';
-    const rowCls = st === 'onbatt' ? 'row-warn click' : st === 'offline' ? 'row-offline click' : 'click';
-    return `<tr class="${rowCls}" data-id="${esc(d.id)}">
+    const rowCls = st === 'onbatt' ? 'row-warn' : '';
+    return `<tr class="${rowCls}">
       <td><span class="dot ${dot}"></span></td>
-      <td style="font-weight:500">${esc(name(d))}</td>
+      <td><a class="device-link" href="${deviceLink(d)}">${esc(name(d))}</a></td>
       <td class="muted">${esc(d.ups?.product || '–')}</td>
       <td>${stTxt}</td>
       <td>${load != null ? Math.round(load) + '%' : '–'}</td>
@@ -339,29 +397,26 @@ function paintFleet() {
       <td class="muted">${d.health?.rssi ? d.health.rssi + ' dBm' : '–'}</td>
       <td class="muted">${ago(d.last_seen)}</td></tr>`;
   });
-  $('fleetRows').innerHTML = rows.join('') ||
-    '<tr><td colspan="11" class="muted">No devices yet — use Add device.</td></tr>';
-  document.querySelectorAll('#fleetRows tr.click').forEach(tr =>
-    tr.onclick = () => navigate('fleet', tr.dataset.id));
+  const empty = state.deviceLoadFailed
+    ? 'No device data available.'
+    : 'No devices yet. <a href="#/add">Add your first UPS monitor</a>.';
+  updateFleetRows($('fleetRows'), rows.join('') ||
+    `<tr><td colspan="11" class="muted">${empty}</td></tr>`);
 
-  // mobile list (mockup 2f)
-  $('fleetList').innerHTML = state.devices.map(d => {
+  const list = state.devices.map(d => {
     const st = statusOf(d);
     const w = live(d, 'output_watts'), load = live(d, 'load_percent'), batt = live(d, 'battery_percent');
+    const statusColor = st === 'online' ? 'ok-text' : st === 'onbatt' ? 'warn-text' : 'bad-text';
     const dot = st === 'online' ? 'dot-ok' : st === 'onbatt' ? 'dot-warn' : 'dot-bad';
-    return `<div data-id="${esc(d.id)}" class="m-row" style="display:flex;align-items:center;gap:10px;min-height:44px;
-      border-bottom:1px solid var(--line-soft);cursor:pointer${st === 'offline' ? ';opacity:.55' : ''}">
-      <span class="dot dot-sm ${dot}"></span>
-      <div style="min-width:0"><div style="font-size:12.5px;font-weight:500">${esc(name(d))}</div>
-        <div style="font-size:10px;color:var(--dim)">${esc(d.ups?.product || '–')}</div></div>
-      <div style="margin-left:auto;text-align:right">
-        <div style="font-size:12.5px${st === 'offline' ? ';color:var(--bad-text)' : ''}">${st === 'offline' ? 'offline' : (w != null ? Math.round(w) + ' W' : '–')}</div>
-        <div style="font-size:10px;color:var(--dim)">${st === 'offline' ? agoPhrase(d.last_seen) :
-          `load ${load != null ? Math.round(load) + '%' : '–'} · batt ${batt != null ? Math.round(batt) + '%' : '–'}`}</div>
-      </div></div>`;
+    return `<a href="${deviceLink(d)}" class="m-row">
+      <span class="dot dot-sm ${dot}" aria-hidden="true"></span>
+      <span class="m-device"><strong>${esc(name(d))}</strong><span class="hint">${esc(d.ups?.product || '–')}</span></span>
+      <span class="m-readings"><span class="${statusColor}">${fleetStatusLabels[st] || st}</span>
+        <span class="hint">${st === 'offline' ? `Seen ${agoPhrase(d.last_seen)}` :
+          [w != null ? Math.round(w) + ' W' : '', load != null ? Math.round(load) + '% load' : '', batt != null ? Math.round(batt) + '% charge' : ''].filter(Boolean).join(' · ')}</span>
+      </span></a>`;
   }).join('');
-  document.querySelectorAll('#fleetList .m-row').forEach(el =>
-    el.onclick = () => navigate('fleet', el.dataset.id));
+  updateFleetRows($('fleetList'), list || `<p class="muted">${empty}</p>`);
 }
 
 async function refreshSparks() {
@@ -379,7 +434,7 @@ async function refreshEnergyToday() {
   for (const d of state.devices) {
     const s = await series(d.id, 'energy_wh', secs);
     if (s.ys.length >= 2) {
-      state.energyToday[d.id] = { t: Date.now(), wh: Math.max(0, s.ys[s.ys.length - 1] - s.ys[0]) };
+      state.energyToday[d.id] = { day: midnight.toDateString(), wh: Math.max(0, s.ys[s.ys.length - 1] - s.ys[0]) };
     }
   }
   if (state.page === 'fleet' && !state.deviceId) paintFleet();
@@ -397,13 +452,18 @@ function downloadJSON(value, filename) {
 
 async function renderDevice() {
   const id = state.deviceId, path = 'devices/' + encodeURIComponent(id);
+  const generation = pageGeneration;
   let info;
-  try { info = await api(path); } catch (_) { $('content').textContent='Device unavailable.'; return; }
+  try { info = await api(path); } catch (_) {
+    if (generation === pageGeneration) $('content').innerHTML = '<h1 class="page-title">Device unavailable</h1><p class="muted">Reload to retry or return to the <a href="#/fleet">fleet</a>.</p>';
+    return;
+  }
+  if (generation !== pageGeneration) return;
   const d = info.device;
   $('content').innerHTML = `
-    <div class="page-head"><a href="#/fleet">Fleet /</a><span class="page-title">${esc(name(d))}</span><span id="devTag"></span></div>
+    <div class="page-head"><a href="#/fleet">Fleet /</a><h1 class="page-title">${esc(name(d))}</h1><span id="devTag"></span></div>
     <p class="hint">${esc(d.ups?.vendor || '')} ${esc(d.ups?.product || '')} · ${esc(id)}</p>
-    <div class="action-row"><button class="btn btn-secondary" id="devTest">Run self-test</button><button class="btn btn-secondary" id="beepOn">Enable beeper</button><button class="btn btn-secondary" id="beepOff">Silence beeper</button><button class="btn btn-secondary" id="devDiag">Refresh diagnostics</button><a class="btn btn-secondary" href="/api/v1/admin/${path}/support" download>Download redacted support bundle</a></div>
+    <div class="action-row"><button class="btn btn-secondary" id="devTest" disabled>Run self-test</button><button class="btn btn-secondary" id="beepOn" disabled>Enable beeper</button><button class="btn btn-secondary" id="beepOff" disabled>Silence beeper</button><button class="btn btn-secondary" id="devDiag" disabled>Refresh diagnostics</button><a class="btn btn-secondary" href="/api/v1/admin/${path}/support" download>Download redacted support bundle</a></div>
     <div class="card"><div class="card-title">Component health</div><p id="measAge" class="hint" role="status"></p><div class="stat-grid" id="healthGrid"></div></div>
     <div class="card"><div class="card-title">UPS measurements</div><div class="stat-grid" id="measGrid"></div></div>
     <div class="card"><div class="card-title">NUT server</div><p id="nutBox" class="hint"></p></div>
@@ -420,11 +480,11 @@ async function renderDevice() {
   async function refresh() {
     try {
       await loadDevices();
-      if (!$('healthGrid') || state.deviceId !== id) return;
+      if (generation !== pageGeneration) return;
       info = await api(path);
-      if (!$('healthGrid') || state.deviceId !== id) return;
+      if (generation !== pageGeneration) return;
       const row = state.devices.find(x=>x.id===id) || info.device, h = row.health || {}, fresh = Reliability.freshness(row);
-      const modernHealth = fresh !== 'legacy';
+      const modernHealth = 'ups_attached' in h || 'last_usb_read_age_s' in h;
       $('devTag').innerHTML=`<span class="tag ${['fresh','legacy'].includes(fresh)?'tag-ok':'tag-warn'}">${esc(statusOf(row).toUpperCase())}</span>`;
       $('measAge').textContent=`ESP32 check-in ${agoPhrase(row.last_seen)} · UPS data ${fresh==='legacy'?'available (legacy health schema)':fresh} · successful USB read ${h.last_usb_read_age_s == null ? 'not reported' : fmtUptime(h.last_usb_read_age_s) + ' before check-in'}`;
       $('healthGrid').innerHTML=[['ESP32',row.online?'reachable':'offline'],['UPS',fresh==='legacy'?'legacy telemetry':fresh],['MQTT',h.mqtt_connected?'connected':'disconnected'],['History upload',h.upload_healthy===true?'healthy':h.upload_healthy===false?'waiting / failed':'unknown'],['Last upload age',h.last_upload_age_s==null?'unknown':fmtUptime(h.last_upload_age_s)],['Firmware',row.fw],['OTA',(h.ota_state || 'not reported')+(h.ota_rejected?' · rolled back '+h.ota_rejected:'')],['Reset reason',h.reset_reason || 'not reported'],['USB reconnects',modernHealth?h.usb_reconnects:'not reported'],['Buffer',h.buffer_capacity>0?`${h.buffered ?? '–'} / ${h.buffer_capacity}`:`${h.buffered ?? '–'} / unknown`],['Critical records dropped',modernHealth?h.critical_dropped:'not reported'],['Stack headroom',h.stack_min_bytes>0?h.stack_min_bytes+' B'+(h.stack_min_task?' ('+h.stack_min_task+')':''):'unknown'],['Free heap',kb(h.heap_free)],['Wi-Fi RSSI',h.rssi==null?'unknown':h.rssi+' dBm']].map(([l,v])=>cell(l,v)).join('');
@@ -437,9 +497,10 @@ async function renderDevice() {
       $('credentialState').textContent='Credential: '+(info.device.credential_state || 'legacy enrollment');
       $('batteryHistory').textContent=(info.device.battery_replacements || []).map(x=>(x.installed_at || '')+' '+(x.note || '')).join(' · ');
       const commands = await api(path+'/commands');
-      ['devTest','beepOn','beepOff','devDiag'].forEach(key=>$(key).disabled=!modernHealth);
+      if (generation !== pageGeneration) return;
+      ['devTest','beepOn','beepOff','devDiag'].forEach(key=>$(key).disabled=!modernHealth || !row.online);
       if ($('commandList') && state.deviceId===id) $('commandList').innerHTML=!modernHealth ? 'Update this device firmware to enable acknowledged remote commands.' : (commands || []).slice(-10).reverse().map(x=>`<div class="timeline-row"><span>${esc(x.kind)}</span><strong>${esc(x.state || x.status)}</strong><span>${esc(typeof x.result === 'object' ? JSON.stringify(x.result) : x.result || x.error || '')}</span></div>`).join('') || 'No commands queued.';
-    } catch(e) { if ($('measAge')) $('measAge').textContent='Server unavailable — displayed diagnostics may be stale.'; }
+    } catch(e) { if (generation === pageGeneration) $('measAge').textContent='Server unavailable — displayed diagnostics may be stale.'; }
   }
   async function command(kind,args={}) {
     try { await api(path+'/commands',{method:'POST',body:JSON.stringify({kind,args})}); toast('Command queued; waiting for device acknowledgment'); refresh(); } catch(e) { toast('Command could not be queued'); }
@@ -481,8 +542,8 @@ function uplotOpts(w, h, stroke, fill) {
     width: Math.max(w, 200), height: h,
     series: [{}, { stroke, width: 1.6, fill, spanGaps: true, points: { show: false } }],
     axes: [
-      { stroke: '#75798c', grid: { stroke: 'rgba(233,233,237,.06)', width: 1 }, ticks: { show: false }, font: '10px Inter', size: 28 },
-      { stroke: '#75798c', grid: { stroke: 'rgba(233,233,237,.06)', width: 1 }, ticks: { show: false }, font: '10px Inter', size: 44 },
+      { stroke: '#a1a5ba', grid: { stroke: 'rgba(233,233,237,.06)', width: 1 }, ticks: { show: false }, font: '11px system-ui', size: 28 },
+      { stroke: '#a1a5ba', grid: { stroke: 'rgba(233,233,237,.06)', width: 1 }, ticks: { show: false }, font: '11px system-ui', size: 44 },
     ],
     legend: { show: false },
     cursor: { drag: { x: true, y: false } },
@@ -503,11 +564,15 @@ const AN_METRICS = [
 const AN_RANGES = [['1h', 3600], ['6h', 21600], ['24h', 86400], ['7d', 604800], ['30d', 2592000]];
 const RANK_COLORS = ['#b5abfc', '#968ae0', '#796cbf', '#9397ab', '#75798c', '#595d6c', '#4c4f5e'];
 
+let analyticsTimer;
+
 async function renderAnalytics() {
+  if (analyticsTimer) clearInterval(analyticsTimer);
+  analyticsTimer = null;
   const c = $('content');
   c.innerHTML = `
   <div class="page-head" style="margin-bottom:14px">
-    <span class="page-title">Analytics</span>
+    <h1 class="page-title">Analytics</h1>
     <div class="seg" id="anMetric">${AN_METRICS.map(([k, l]) =>
       `<button class="seg-opt${k === state.anMetric ? ' active on-accent-light' : ''}" data-m="${k}">${l}</button>`).join('')}</div>
     <div class="chip-row" id="anRanges">${AN_RANGES.map(([l, s]) =>
@@ -534,24 +599,31 @@ async function renderAnalytics() {
   });
   $('anLive').onclick = () => { state.anLive = !state.anLive; renderAnalytics(); };
 
+  const overlay = $('anOverlay');
   await loadDevices();
+  if ($('anOverlay') !== overlay) return;
   await drawAnalytics();
-  if (state.anLive) every(10000, drawAnalytics);
+  if ($('anOverlay') === overlay && state.anLive) {
+    analyticsTimer = setInterval(drawAnalytics, 10000);
+    pageTimers.push(analyticsTimer);
+  }
 }
 
 async function drawAnalytics() {
   if (!$('anOverlay')) return;
+  const overlay = $('anOverlay');
   const metric = state.anMetric;
+  const range = state.anRange;
   const label = AN_METRICS.find(m => m[0] === metric)[2];
   $('anTitle').textContent = `${label} — all devices`;
   $('anCount').textContent = `${state.devices.length} devices`;
 
   const data = [];
   for (const d of state.devices) {
-    const s = await series(d.id, metric, state.anRange);
+    const s = await series(d.id, metric, range);
+    if ($('anOverlay') !== overlay) return;
     data.push({ d, s, last: s.ys.length ? s.ys[s.ys.length - 1] : null });
   }
-  if (!$('anOverlay')) return; // navigated away mid-fetch
   data.sort((a, b) => (b.last ?? -1) - (a.last ?? -1));
   let ci = 0;
   for (const row of data) {
@@ -596,7 +668,7 @@ async function drawAnalytics() {
           ctx.setLineDash([3, 3]);
           ctx.beginPath(); ctx.moveTo(x, u.bbox.top); ctx.lineTo(x, u.bbox.top + u.bbox.height); ctx.stroke();
           ctx.fillStyle = 'oklch(0.85 0.09 80)';
-          ctx.font = '9.5px Inter';
+          ctx.font = '11px system-ui';
           ctx.fillText(`${e.device} → battery ${new Date(e.ts).toLocaleTimeString().slice(0, 5)}`, x + 5, u.bbox.top + 12);
           ctx.restore();
         }
@@ -686,9 +758,9 @@ function kindMeta(kind) {
 async function renderEvents() {
   const c = $('content');
   c.innerHTML = `
-  <div style="display:grid;grid-template-columns:1.4fr 1fr;gap:16px;align-content:start" id="evGrid">
+  <div class="events-grid" id="evGrid">
     <div style="grid-column:1/-1" class="page-head">
-      <span class="page-title">Events &amp; alerting</span>
+      <h1 class="page-title">Events &amp; alerting</h1>
       <span class="page-sub" id="evSub"></span>
       <div class="chip-row" style="margin-left:auto" id="evChips">
         ${['all', 'power', 'battery', 'device'].map(f =>
@@ -729,28 +801,28 @@ async function renderEvents() {
         <div class="hint-faint" id="chResult" style="margin-top:10px"></div>
         <div id="chCfg" class="hidden" style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(233,233,237,.07)">
           <div class="row">
-            <div class="field"><label>Webhook URL (POST JSON)</label><input class="input" id="alWebhook"></div>
-            <div class="field"><label>ntfy topic URL</label><input class="input" id="alNtfy" placeholder="https://ntfy.sh/my-ups"></div>
+            <div class="field"><label for="alWebhook">Webhook URL (POST JSON)</label><input class="input" id="alWebhook"></div>
+            <div class="field"><label for="alNtfy">ntfy topic URL</label><input class="input" id="alNtfy" placeholder="https://ntfy.sh/my-ups"></div>
           </div>
           <div class="row" style="margin-top:8px">
-            <div class="field"><label>Pushover app token</label><input class="input" id="alPoToken"></div>
-            <div class="field"><label>Pushover user key</label><input class="input" id="alPoUser"></div>
+            <div class="field"><label for="alPoToken">Pushover app token</label><input class="input" id="alPoToken"></div>
+            <div class="field"><label for="alPoUser">Pushover user key</label><input class="input" id="alPoUser"></div>
           </div>
           <div class="row" style="margin-top:8px">
-            <div class="field"><label>Telegram bot token</label><input class="input" id="alTgToken"></div>
-            <div class="field"><label>Telegram chat ID</label><input class="input" id="alTgChat"></div>
+            <div class="field"><label for="alTgToken">Telegram bot token</label><input class="input" id="alTgToken"></div>
+            <div class="field"><label for="alTgChat">Telegram chat ID</label><input class="input" id="alTgChat"></div>
           </div>
           <div class="row" style="margin-top:8px">
-            <div class="field"><label>SMTP server</label><input class="input" id="alSmtpHost" placeholder="smtp.example.com" autocomplete="off"></div>
-            <div class="field"><label>Port (587 STARTTLS · 465 TLS)</label><input class="input" id="alSmtpPort" type="number" min="1" max="65535" placeholder="587"></div>
+            <div class="field"><label for="alSmtpHost">SMTP server</label><input class="input" id="alSmtpHost" placeholder="smtp.example.com" autocomplete="off"></div>
+            <div class="field"><label for="alSmtpPort">Port (587 STARTTLS · 465 TLS)</label><input class="input" id="alSmtpPort" type="number" min="1" max="65535" placeholder="587"></div>
           </div>
           <div class="row" style="margin-top:8px">
-            <div class="field"><label>SMTP username</label><input class="input" id="alSmtpUser" autocomplete="off"></div>
-            <div class="field"><label>SMTP password</label><input class="input" id="alSmtpPass" type="password" autocomplete="new-password"></div>
+            <div class="field"><label for="alSmtpUser">SMTP username</label><input class="input" id="alSmtpUser" autocomplete="off"></div>
+            <div class="field"><label for="alSmtpPass">SMTP password</label><input class="input" id="alSmtpPass" type="password" autocomplete="new-password"></div>
           </div>
           <div class="row" style="margin-top:8px">
-            <div class="field"><label>From address</label><input class="input" id="alSmtpFrom" placeholder="ups@example.com" autocomplete="off"></div>
-            <div class="field"><label>To (comma-separated)</label><input class="input" id="alSmtpTo" placeholder="you@example.com" autocomplete="off"></div>
+            <div class="field"><label for="alSmtpFrom">From address</label><input class="input" id="alSmtpFrom" placeholder="ups@example.com" autocomplete="off"></div>
+            <div class="field"><label for="alSmtpTo">To (comma-separated)</label><input class="input" id="alSmtpTo" placeholder="you@example.com" autocomplete="off"></div>
           </div>
           <div style="display:flex;gap:8px;margin-top:10px">
             <button class="btn btn-primary" id="alSave">Save channels</button>
@@ -766,9 +838,6 @@ async function renderEvents() {
       </div>
     </div>
   </div>`;
-  document.querySelector('#evGrid').style.gridTemplateColumns =
-    matchMedia('(max-width: 720px)').matches ? '1fr' : '1.4fr 1fr';
-
   $('evChips').querySelectorAll('.chip').forEach(b => b.onclick = () => {
     state.evFilter = b.dataset.f;
     $('evChips').querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x === b));
@@ -802,7 +871,7 @@ async function renderEvents() {
     const t = await loadSrvLog();
     const a = document.createElement('a');
     a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' }));
-    a.download = 'upsmond-log.txt';
+    a.download = 'ups-lantern-server-log.txt';
     a.click();
   };
 }
@@ -926,7 +995,7 @@ async function renderProfiles() {
   const c = $('content');
   c.innerHTML = `
   <div style="display:flex;align-items:baseline;gap:14px;margin-bottom:6px">
-    <span class="page-title">Profiles</span>
+    <h1 class="page-title">Profiles</h1>
     <button class="btn btn-primary" style="margin-left:auto" id="profNew">+ New profile</button>
   </div>
   <div style="font-size:12px;color:var(--text-2);line-height:1.6;max-width:720px;margin-bottom:16px">
@@ -943,8 +1012,10 @@ async function renderProfiles() {
   <div class="grid-3" id="profCards" style="margin-bottom:14px"></div>
   <div id="profEditor"></div>`;
 
+  const cardsContainer = $('profCards');
   const profs = await api('profiles').catch(() => []);
   await loadDevices();
+  if ($('profCards') !== cardsContainer) return;
   const byProfile = n => state.devices.filter(d => d.profile === n);
 
   const cards = (profs || []).map(p => {
@@ -1062,7 +1133,7 @@ async function renderFirmware() {
   const c = $('content');
   c.innerHTML = `
   <div class="page-head" style="margin-bottom:16px">
-    <span class="page-title">Firmware</span>
+    <h1 class="page-title">Firmware</h1>
     <span class="page-sub" id="fwSub"></span>
   </div>
   <div style="display:grid;grid-template-columns:1fr 1.3fr;gap:12px" id="fwGrid">
@@ -1202,7 +1273,7 @@ async function renderAdd() {
   c.innerHTML = `
   <div style="display:flex;gap:0">
   <div style="flex:1;min-width:0;max-width:820px">
-    <div class="page-title" style="margin-bottom:4px">Add a device</div>
+    <h1 class="page-title" style="margin-bottom:4px">Add a device</h1>
     <div style="font-size:12px;color:var(--text-2);margin-bottom:20px">Plug in a blank ESP32-S3 — the flasher
       installs the firmware, joins your WiFi and pairs it with this server. About 2 minutes, no typing on the board.</div>
     <div style="display:flex;flex-direction:column;gap:12px">
@@ -1270,17 +1341,20 @@ async function renderAdd() {
   $('addWifiChange').onclick = e => { e.preventDefault(); $('wifiCard').classList.remove('hidden'); };
   $('manualToggle').onclick = e => { e.preventDefault(); $('manualCard').classList.toggle('hidden'); };
 
-  api('join-token').then(t => { $('joinToken').textContent = t.join_token; }).catch(() => {});
+  const generation = pageGeneration;
+  api('join-token').then(t => { if (generation === pageGeneration) $('joinToken').textContent = t.join_token; }).catch(() => {});
   fetch('/flash/manifest.json').then(r => r.ok ? r.json() : null)
-    .then(m => { $('addFwVer').textContent = m ? m.version : 'not uploaded yet'; })
-    .catch(() => { $('addFwVer').textContent = '–'; });
+    .then(m => { if (generation === pageGeneration) $('addFwVer').textContent = m ? m.version : 'not uploaded yet'; })
+    .catch(() => { if (generation === pageGeneration) $('addFwVer').textContent = '–'; });
   await loadDevices();
+  if (generation !== pageGeneration) return;
   const last = [...state.devices].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
   $('lastAdded').innerHTML = last
     ? `Last added: <b style="color:var(--chip-text);font-weight:500">${esc(name(last))}</b> · ${agoPhrase(last.created_at)}`
     : 'No devices added yet — this will be your first.';
 
   let nets = await api('wifi').catch(() => []);
+  if (generation !== pageGeneration) return;
   if (!nets.length) nets = [{ ssid: '', password: '' }];
   const paintWifi = () => {
     $('wifiCount').textContent = nets.filter(n => n.ssid).length;
@@ -1336,12 +1410,12 @@ async function renderLive() {
   const c = $('content');
   c.innerHTML = `
   <div class="page-head" style="margin-bottom:14px">
-    <span class="page-title">Live</span>
+    <h1 class="page-title">Live</h1>
     <span style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ok)" id="liveStatus">
       <span class="dot dot-sm dot-ok"></span>connecting…</span>
-    <div style="margin-left:auto;display:flex;gap:8px;align-items:center">
-      <input class="input" id="liveFilterText" placeholder="filter: device or metric…" style="width:210px;min-height:30px;font-size:12px">
-      <button class="btn btn-secondary" id="livePause">⏸ Pause</button>
+    <div class="stream-controls">
+      <input class="input" id="liveFilterText" aria-label="Filter by device or metric" placeholder="Device or metric">
+      <button class="btn btn-secondary" id="livePause">Pause</button>
     </div>
   </div>
   <div class="ticker-row" id="liveTicker"></div>
@@ -1372,20 +1446,22 @@ async function renderLive() {
       liveState.buffered = [];
       paintStream();
     }
-    $('livePause').textContent = liveState.paused ? '▶ Resume' : '⏸ Pause';
+    $('livePause').textContent = liveState.paused ? 'Resume' : 'Pause';
     paintStatus();
   };
 
+  $('liveFilterText').value = liveState.text;
+  $('livePause').textContent = liveState.paused ? 'Resume' : 'Pause';
+  const generation = pageGeneration;
   await loadDevices();
+  if (generation !== pageGeneration) return;
   paintTicker();
+  if (liveState.rows.length) paintStream();
   every(3000, async () => { await loadDevices(); paintTicker(); paintStatus(); });
 
   sse = new EventSource('/api/v1/admin/stream');
   sse.onopen = paintStatus;
-  sse.onerror = () => {
-    const el = $('liveStatus');
-    if (el) el.innerHTML = '<span class="dot dot-sm dot-warn"></span><span class="warn-text">reconnecting…</span>';
-  };
+  sse.onerror = paintStatus;
   sse.onmessage = ev => {
     let m;
     try { m = JSON.parse(ev.data); } catch (e) { return; }
@@ -1409,7 +1485,7 @@ async function renderLive() {
       old: prev?.v, val: m.value, cat: FIELD_CAT(m.field),
     };
     if (m.field === 'ac_present' && prev && prev.v !== m.value) {
-      row.state = m.value === 0 ? 'power lost · alert fired' : 'power restored';
+      row.state = m.value === 0 ? 'power lost' : 'power restored';
     } else if (row.cat === 'state' && prev && prev.v !== m.value) {
       row.state = m.field.replaceAll('_', ' ') + (m.value ? ' set' : ' cleared');
     }
@@ -1421,14 +1497,16 @@ async function renderLive() {
     pushRow(row);
   }
   function pushRow(row) {
-    if (liveState.paused) {
-      liveState.buffered.unshift(row);
-      paintStatus();
-      return;
+    const target = liveState.paused ? liveState.buffered : liveState.rows;
+    target.unshift(row);
+    if (target.length > 300) target.length = 300;
+    if (!liveFrame) {
+      liveFrame = requestAnimationFrame(() => {
+        liveFrame = 0;
+        if (liveState.paused) paintStatus();
+        else paintStream();
+      });
     }
-    liveState.rows.unshift(row);
-    if (liveState.rows.length > 300) liveState.rows.length = 300;
-    paintStream();
   }
 }
 
@@ -1441,6 +1519,8 @@ function paintStatus() {
   const n = state.devices.filter(d => d.online).length;
   if (liveState.paused) {
     el.innerHTML = `<span class="dot dot-sm dot-idle"></span><span style="color:var(--text-2)">paused${liveState.buffered.length ? ` · <span class="pill-neutral">${liveState.buffered.length} new changes</span>` : ''}</span>`;
+  } else if (sse?.readyState !== EventSource.OPEN) {
+    el.innerHTML = '<span class="dot dot-sm dot-warn"></span><span class="warn-text">Connecting to the stream…</span>';
   } else {
     el.innerHTML = `<span class="dot dot-sm dot-ok"></span>streaming · ${rate} changes/s across ${n} device${n === 1 ? '' : 's'}`;
   }
@@ -1502,30 +1582,23 @@ function paintStream() {
     const change = r.isEvent ? esc(r.text)
       : r.old !== undefined ? `${r1(r.old)} → ${r1(r.val)}` : r1(r.val);
     return `<div class="stream-row${isState ? ' state-row' : ''}">
-      <span style="color:var(--faint);flex:none;width:136px">${time}</span>
-      <span style="flex:none;width:110px;color:var(--text);overflow:hidden;text-overflow:ellipsis">${esc(devName(r.device))}</span>
-      <span style="flex:1;overflow:hidden;text-overflow:ellipsis">${esc(r.field)}</span>
-      <span style="color:${valCol};flex:none;min-width:110px${isState ? ';font-weight:600' : ''}">${change}</span>
-      <span style="color:${warn ? 'var(--warn-text)' : 'var(--faint)'}">${r.state ? 'STATE · ' + esc(r.state) : esc(r.note || '')}</span>
+      <span class="stream-time">${time}</span>
+      <span class="stream-device">${esc(devName(r.device))}</span>
+      <span class="stream-field">${esc(r.field)}</span>
+      <span class="stream-value" style="color:${valCol}${isState ? ';font-weight:600' : ''}">${change}</span>
+      <span class="stream-note" style="color:${warn ? 'var(--warn-text)' : 'var(--faint)'}">${r.state ? 'STATE · ' + esc(r.state) : esc(r.note || '')}</span>
     </div>`;
   }).join('');
 }
-
-/* ---------- boot ---------- */
-
-loadServerStatus();
-setInterval(loadServerStatus, 60000);
-loadDevices().then(() => { route(); loadTimeline(); refreshEnergyToday(); });
-setInterval(loadDevices, 15000); // background: keeps badge/footer fresh on any page
 
 /* Fleet reliability workflows. */
 let alertRules = [];
 async function mountReliabilityEvents() {
   const grid=$('evGrid'); if(!grid)return;
-  const area=document.createElement('div');area.style.gridColumn='1/-1';area.innerHTML=`
+  const area=document.createElement('div');area.className='reliability-events';area.innerHTML=`
   <div class="card"><div class="card-title">Outage reports</div><p class="hint">Power-loss incidents combine recorded transitions and telemetry. Gaps limit the confidence of observed extrema.</p><label>Incident<select id="incidentSelect" class="input"></select></label><div id="incidentReport"></div><div id="incidentChart"></div><button id="incidentExport" class="btn btn-secondary" disabled>Export incident report</button></div>
   <div class="card"><div class="card-title">Notification rules</div><p class="hint">Rules match a device ID (empty means all devices) and event kinds. Delay and deduplication are seconds; maintenance_until is an ISO timestamp. An empty list uses default rules.</p><label>Rules (JSON)<textarea id="alertRulesEditor" class="input" rows="8" spellcheck="false" aria-describedby="ruleExample"></textarea></label><p class="hint" id="ruleExample">Example: [{"device":"","kinds":["device_offline"],"delay_seconds":60,"dedup_seconds":300,"maintenance_until":"","enabled":true}]</p><button id="alertRulesSave" class="btn btn-primary">Save notification rules</button></div>
-  <div class="card"><div class="card-title">Notification delivery history</div><div id="deliveryHistory" class="hint">Loading…</div></div>`;grid.prepend(area);
+  <div class="card"><div class="card-title">Notification delivery history</div><div id="deliveryHistory" class="hint">Loading…</div></div>`;grid.append(area);
   $('alertRulesEditor').value=JSON.stringify(alertRules,null,2);
   $('alertRulesSave').onclick=async()=>{try{const rules=JSON.parse($('alertRulesEditor').value);if(!Array.isArray(rules))throw Error();for(const r of rules){if(r.maintenance_until==='')delete r.maintenance_until;}const cfg=await api('alerts');await api('alerts',{method:'POST',body:JSON.stringify({...cfg,rules})});alertRules=rules;toast('Notification rules saved');}catch(e){toast('Could not save rules; check their format');}};
   async function history(){try{const rows=await api('alerts/history');if(!$('deliveryHistory'))return;$('deliveryHistory').innerHTML=(rows||[]).slice(0,30).map(x=>`<div class="timeline-row"><span>${esc(x.device)} · ${esc(x.kind)}</span><strong>${esc(x.status)}</strong><span>${x.attempts || 0} attempt(s) · ${esc(x.error || Object.entries(x.channels || {}).map(([k,v])=>k+': '+v).join(', '))}</span></div>`).join('')||'No delivery attempts recorded.';}catch(e){if($('deliveryHistory'))$('deliveryHistory').textContent='Delivery history unavailable.';}}
@@ -1558,3 +1631,13 @@ async function mountReliabilityEvents() {
     $('incidentSelect').onchange=show;$('incidentExport').onclick=()=>downloadJSON({incident:selected,previous:incidents.slice(incidents.indexOf(selected)+1).find(p=>p.device===selected.device&&p.ended_at)||null},'ups-outage-report.json');show();
   }catch(e){if($('incidentReport'))$('incidentReport').textContent='Incident reports unavailable.';}
 }
+
+/* ---------- boot ---------- */
+
+loadServerStatus();
+setInterval(loadServerStatus, 60000);
+route();
+loadTimeline();
+setInterval(() => {
+  if (state.page !== 'fleet' && state.page !== 'live') loadDevices();
+}, 15000); // keep navigation status current on pages without device polling

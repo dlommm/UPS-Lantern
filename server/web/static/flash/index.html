@@ -3,22 +3,22 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Install UPS Monitor</title>
+<meta name="theme-color" content="#161826">
+<title>Install UPS Lantern</title>
 <link rel="stylesheet" href="/style.css">
 <script type="module" src="/flash/esp-web-tools.js"></script>
 </head>
 <body>
-<header><h1>⚡ Install UPS Monitor</h1>
-  <span class="sub"><a href="/">← back to fleet</a></span></header>
-<main style="max-width:680px">
+<header class="flash-header"><h1>Install UPS Lantern</h1>
+  <span class="sub"><a href="/">Back to fleet</a></span></header>
+<main class="flash-content">
 
-<div class="card" id="fwWarning" style="border-color:var(--warn);display:none">
+<div class="card" id="fwWarning" hidden>
   <h2 style="color:var(--warn)">No firmware on this server yet</h2>
   <p class="muted">The flasher needs firmware images published to this server first.
   From a machine with the repo + ESP-IDF, run:</p>
   <p><code id="pubCmd">scripts/publish-firmware.sh <span id="pubOrigin"></span></code></p>
-  <p class="muted" style="margin-top:.5rem">This page enables itself automatically
-  once firmware is available.</p>
+  <p class="muted">Reload this page after publishing the firmware.</p>
 </div>
 
 <div class="card">
@@ -31,13 +31,14 @@
     If the installer offers WiFi setup afterwards, skip it — step 2 does WiFi
     and pairing together.
   </p>
-  <esp-web-install-button manifest="/flash/manifest.json">
-    <button class="btn" slot="activate">Connect &amp; Install</button>
+  <esp-web-install-button id="installButton" manifest="/flash/manifest.json">
+    <button class="btn btn-primary" slot="activate">Connect &amp; Install</button>
     <span slot="unsupported" class="muted">This browser doesn't support Web Serial —
       use Chrome or Edge on desktop.</span>
   </esp-web-install-button>
+  <p id="installStatus" class="muted" role="status"></p>
   <details style="margin-top:.9rem">
-    <summary class="muted" style="cursor:pointer">"Failed to open serial port"?</summary>
+    <summary class="muted">Troubleshoot the serial connection</summary>
     <ul class="muted" style="margin:.5rem 0 0 1.2rem;line-height:1.8">
       <li>Close anything else using the port: serial monitors
         (<code>idf.py monitor</code>), Arduino IDE, ESPHome dashboard, other browser
@@ -56,13 +57,13 @@
 <div class="card">
   <h2>Step 2 — Provision WiFi &amp; pair</h2>
   <p class="muted" style="margin-bottom:.8rem">
-    Click once. Your <a href="/#" title="Fleet → Add Device tab">saved WiFi
+    Click once. Your <a href="/#/add">saved WiFi
     networks</a> are pushed to the board over the USB cable (no typing), and the
     board is paired with this server — both over the same cable, so it works
     even when this page can't reach the board over the network.
   </p>
-  <button class="btn" id="pairBtn">Provision &amp; pair</button>
-  <p id="pairStatus" class="muted" style="margin-top:.7rem"></p>
+  <button class="btn btn-primary" id="pairBtn">Provision &amp; pair</button>
+  <p id="pairStatus" class="muted" role="status"></p>
 </div>
 
 <div class="card">

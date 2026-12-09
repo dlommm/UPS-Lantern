@@ -117,7 +117,7 @@ static void add_device_block(cJSON *root, const app_cfg_t *cfg, const ups_info_t
                                                                  : info->vendor);
         cJSON_AddStringToObject(dev, "mdl", info->product);
     } else {
-        cJSON_AddStringToObject(dev, "mf", "ESP32 UPS Monitor");
+        cJSON_AddStringToObject(dev, "mf", "UPS Lantern");
     }
 }
 

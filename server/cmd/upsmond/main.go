@@ -1,4 +1,4 @@
-// upsmond — fleet management server for ESP32 UPS monitors.
+// upsmond is the UPS Lantern fleet server.
 //
 // Environment:
 //
@@ -111,21 +111,27 @@ func main() {
 		IdleTimeout:       2 * time.Minute,
 	}
 	httpSrv.RegisterOnShutdown(srv.Stream.Close)
+	stop := make(chan os.Signal, 1)
+	signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+	defer signal.Stop(stop)
+	shutdownDone := make(chan struct{})
 	go func() {
-		stop := make(chan os.Signal, 1)
-		signal.Notify(stop, syscall.SIGINT, syscall.SIGTERM)
+		defer close(shutdownDone)
 		<-stop
 		log.Printf("shutting down")
 		ctx, cancel := context.WithTimeout(context.Background(), 8*time.Second)
 		defer cancel()
 		// In-flight check-ins and uploads finish; unacknowledged uploads are
 		// retried by devices, so nothing is lost if the deadline passes.
-		httpSrv.Shutdown(ctx)
+		if err := httpSrv.Shutdown(ctx); err != nil {
+			log.Printf("graceful shutdown: %v", err)
+		}
 		notifier.Close()
 	}()
 
-	log.Printf("upsmond %s listening on %s (data=%s, vm=%s)", version, addr, dataDir, vmURL)
+	log.Printf("UPS Lantern %s listening on %s (data=%s, vm=%s)", version, addr, dataDir, vmURL)
 	if err := httpSrv.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
 	}
+	<-shutdownDone
 }

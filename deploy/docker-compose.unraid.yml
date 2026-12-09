@@ -1,4 +1,4 @@
-# ESP32 UPS Monitor — Unraid stack (Docker Compose Manager plugin)
+# UPS Lantern stack for Unraid (Docker Compose Manager plugin)
 #
 # Uses prebuilt images from the GitLab registry (no build step on the server)
 # and Unraid-style appdata bind mounts. Pin a version by changing the image
@@ -9,7 +9,7 @@
 
 services:
   upsmond:
-    image: registry.ohhcloud.com/dlomm/esp32-ups-mon:latest
+    image: ghcr.io/dlommm/ups-lantern:latest
     container_name: upsmond
     restart: unless-stopped
     ports:

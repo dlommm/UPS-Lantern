@@ -1,15 +1,15 @@
 <?xml version="1.0"?>
 <Container version="2">
-  <Name>upsmond</Name>
-  <Repository>registry.ohhcloud.com/dlomm/esp32-ups-mon:latest</Repository>
+  <Name>ups-lantern</Name>
+  <Repository>ghcr.io/dlommm/ups-lantern:latest</Repository>
   <Registry>https://registry.ohhcloud.com</Registry>
   <Network>bridge</Network>
   <Shell>sh</Shell>
   <Privileged>false</Privileged>
-  <Support>https://gitlab.ohhcloud.com/dlomm/esp32-ups-mon</Support>
-  <Project>https://gitlab.ohhcloud.com/dlomm/esp32-ups-mon</Project>
+  <Support>https://github.com/dlommm/UPS-Lantern</Support>
+  <Project>https://github.com/dlommm/UPS-Lantern</Project>
   <Overview>
-    Fleet management server for ESP32-S3 UPS monitors: live dashboard,
+    UPS Lantern fleet server for ESP32-S3 UPS monitors: live dashboard,
     sub-second power history (VictoriaMetrics), bulk config push, OTA updates,
     and a browser-based installer for new boards. Pair with the
     victoria-metrics container (or point UPSMOND_VM_URL at an existing one).

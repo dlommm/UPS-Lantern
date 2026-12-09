@@ -105,7 +105,7 @@ func (n *Notifier) SetConfig(c Config) error {
 
 // Test fires a synthetic notification and returns per-channel results.
 func (n *Notifier) Test() map[string]string {
-	return n.send("test-device", "test", "test notification from upsmond")
+	return n.send("test-device", "test", "test notification from UPS Lantern")
 }
 
 func (n *Notifier) send(device, kind, detail string) map[string]string {

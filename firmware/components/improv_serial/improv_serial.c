@@ -233,7 +233,7 @@ static void handle_rpc(const uint8_t *data, uint8_t len)
         app_cfg_t cfg;
         app_cfg_get(&cfg);
         const char *strs[] = {
-            "esp32-ups-mon",
+            "UPS Lantern",
             esp_app_get_description()->version,
             "ESP32-S3",
             cfg.device_name,

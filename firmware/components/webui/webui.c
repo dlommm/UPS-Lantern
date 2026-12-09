@@ -81,7 +81,7 @@ static bool check_auth(httpd_req_t *req)
 
 deny:
     httpd_resp_set_status(req, "401 Unauthorized");
-    httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"UPS Monitor\"");
+    httpd_resp_set_hdr(req, "WWW-Authenticate", "Basic realm=\"UPS Lantern\"");
     httpd_resp_sendstr(req, "auth required");
     return false;
 }

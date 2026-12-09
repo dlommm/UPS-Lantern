@@ -3,9 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>UPS Monitor</title>
+<meta name="theme-color" content="#161826">
+<title>UPS Lantern</title>
 <style>
-:root{--bg:#161826;--card:#232532;--text:#e9e9ed;--t2:#9397ab;--dim:#75798c;--faint:#595d6c;
+:root{--bg:#161826;--card:#232532;--text:#e9e9ed;--t2:#9397ab;--dim:#a1a5ba;--faint:#9599ad;
 --acc:#9184d9;--accl:#d2cefd;--chip:#292b31;--chipt:#b2b6ca;
 --ok:oklch(0.72 0.09 165);--okbg:oklch(0.28 0.05 165);--okt:oklch(0.8 0.09 165);
 --warn:oklch(0.78 0.1 80);--warnt:oklch(0.85 0.09 80);--warnbg:oklch(0.35 0.06 80);
@@ -22,7 +23,7 @@ header .dot.on{background:var(--ok)}
 header h1{font-size:14.5px;font-weight:600}
 header .sub{font-size:11px;color:var(--dim)}
 header .fw{margin-left:auto;font-size:11px;color:var(--dim)}
-nav{display:flex;gap:2px;padding:10px 20px 0;font-size:12.5px;max-width:860px;margin:0 auto}
+nav{display:flex;flex-wrap:wrap;gap:2px;padding:10px 20px 0;font-size:12.5px;max-width:860px;margin:0 auto}
 nav button{background:none;border:none;color:var(--t2);padding:6px 12px;cursor:pointer;
 border-radius:8px 8px 0 0;font:inherit;min-height:32px}
 nav button.active{color:var(--accl);background:var(--card);font-weight:500}
@@ -82,31 +83,45 @@ color:var(--accl);display:grid;place-items:center;font-size:11px;font-weight:600
 .mrow .mt{color:var(--faint);flex:none;width:96px}
 .toast{position:fixed;bottom:16px;left:50%;transform:translateX(-50%);background:var(--card);
 border-radius:8px;padding:9px 16px;font-size:12.5px;display:none;box-shadow:0 6px 18px rgba(0,0,0,.55)}
+html{color-scheme:dark}
+header h1,#upsModel,.stat,.card{min-width:0;overflow-wrap:anywhere}
+#statusNotice:empty{display:none}
+#statusNotice{margin:0;padding:10px 14px;color:var(--warnt);background:var(--card);border-radius:8px}
+@media(max-width:560px){
+header,nav,main{padding-inline:12px}
+nav button{padding-inline:10px;min-height:44px}
+.btn,.net,.in{min-height:44px}
+.in,textarea.in,select.in{font-size:16px!important}
+.chiprow{flex-wrap:wrap}
+.mrow{flex-wrap:wrap;gap:4px 10px}
+}
+@media(max-width:400px){.g6,.g5,.g4{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .hidden{display:none!important}
 </style>
 </head>
 <body>
 <header>
   <span class="dot" id="hdrDot"></span>
-  <h1 id="devName">UPS Monitor</h1>
+  <h1 id="devName">UPS Lantern</h1>
   <span class="sub" id="hdrSub"></span>
   <span class="fw" id="fwVer"></span>
 </header>
-<nav>
-  <button data-tab="status" class="active">Status</button>
-  <button data-tab="wifi">WiFi</button>
-  <button data-tab="settings">Settings</button>
-  <button data-tab="logs">Logs</button>
-  <button data-tab="system">System</button>
+<nav aria-label="UPS Lantern sections">
+  <button data-tab="status" aria-controls="tab-status" aria-pressed="true" class="active">Status</button>
+  <button data-tab="wifi" aria-controls="tab-wifi" aria-pressed="false">WiFi</button>
+  <button data-tab="settings" aria-controls="tab-settings" aria-pressed="false">Settings</button>
+  <button data-tab="logs" aria-controls="tab-logs" aria-pressed="false">Logs</button>
+  <button data-tab="system" aria-controls="tab-system" aria-pressed="false">System</button>
 </nav>
 <main>
+<p id="statusNotice" role="status"></p>
 
 <section id="tab-status">
   <div class="card">
     <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;flex-wrap:wrap">
-      <span class="ct" id="upsModel">No UPS detected</span>
+      <span class="ct" id="upsModel">UPS status</span>
       <span id="upsTag"></span>
-      <div style="margin-left:auto;display:flex;gap:8px" id="upsCtl">
+      <div style="margin-left:auto;display:none;gap:8px;flex-wrap:wrap" id="upsCtl">
         <button class="btn btn-s" id="testBtn">Run self-test</button>
         <button class="btn btn-s" id="beeperBtn">Beeper: –</button>
       </div>
@@ -315,14 +330,14 @@ border-radius:8px;padding:9px 16px;font-size:12.5px;display:none;box-shadow:0 6p
       mode as if freshly flashed. You'd re-add it from the server's Add-device page. Type the device name to
       confirm.</div>
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
-      <input class="in" id="resetConfirm" style="max-width:260px;font-size:12px">
+      <input class="in" id="resetConfirm" aria-label="Device name to confirm factory reset" autocomplete="off" style="max-width:260px;font-size:12px">
       <button class="btn btn-d" id="resetBtn" disabled>Erase everything</button>
     </div>
   </div>
 </section>
 
 </main>
-<div class="toast" id="toast"></div>
+<div class="toast" id="toast" role="status"></div>
 <script>
 const $=id=>document.getElementById(id);
 const api=(p,opt)=>fetch('/api/v1/'+p,opt).then(async r=>{if(!r.ok)throw new Error((await r.text()).trim()||('HTTP '+r.status));return r.json()});
@@ -332,8 +347,10 @@ clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.style.display='none',3500)}
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 
 document.querySelectorAll('nav button').forEach(b=>b.onclick=()=>{
-  document.querySelectorAll('nav button').forEach(x=>x.classList.remove('active'));
-  b.classList.add('active');
+  document.querySelectorAll('nav button').forEach(x=>{
+    x.classList.toggle('active',x===b);
+    x.setAttribute('aria-pressed',x===b);
+  });
   document.querySelectorAll('main section').forEach(s=>s.classList.add('hidden'));
   $('tab-'+b.dataset.tab).classList.remove('hidden');
   if(b.dataset.tab==='logs')loadLog();
@@ -358,10 +375,28 @@ runtime_seconds:['Runtime','',0],battery_voltage:['Battery volts',' V',1],
 temperature_c:['Temp',' °C',0],energy_wh:['Energy',' Wh',0]};
 const PRIMARY=['load_percent','battery_percent','runtime_seconds','output_watts','input_voltage','output_voltage'];
 
+let lastStatus=0;
 async function refresh(){
   let s;
-  try{s=await api('status')}catch(e){return}
-  $('devName').textContent=s.device_name||'UPS Monitor';
+  const controller=new AbortController();
+  const timeout=setTimeout(()=>controller.abort(),5000);
+  try{
+    s=await api('status',{signal:controller.signal});
+    lastStatus=Date.now();
+  }catch(e){
+    const message=lastStatus
+      ? 'Connection lost. Readings are from '+new Date(lastStatus).toLocaleTimeString()+'. Retrying…'
+      : 'Could not load device status. Retrying…';
+    if($('statusNotice').textContent!==message)$('statusNotice').textContent=message;
+    $('hdrDot').classList.remove('on');
+    $('hdrSub').textContent='Reconnecting…';
+    $('upsCtl').style.display='none';
+    return;
+  }finally{
+    clearTimeout(timeout);
+  }
+  if($('statusNotice').textContent)$('statusNotice').textContent='';
+  $('devName').textContent=s.device_name||'UPS Lantern';
   $('fwVer').textContent='v'+s.fw_version;
   $('hdrDot').classList.toggle('on',s.wifi.connected);
   $('hdrSub').textContent=(s.wifi.connected?s.wifi.ip:(s.wifi.ap_active?'setup mode':'connecting…'));
@@ -370,8 +405,11 @@ async function refresh(){
   /* UPS card */
   if(s.ups){
     $('upsModel').textContent=(s.ups.manufacturer?s.ups.manufacturer+' ':'')+s.ups.product;
-    $('upsTag').innerHTML=onbatt?'<span class="tag tag-warn">ON BATTERY</span>':'<span class="tag tag-ok">ON LINE</span>';
     const v=s.ups.values||{};
+    const power=s.ups_stale?'Readings stale':onbatt?'On battery':v.ac_present===1?'On line':'Power unknown';
+    const tag=$('upsTag');
+    tag.className='tag '+(s.ups_stale||onbatt?'tag-warn':v.ac_present===1?'tag-ok':'tag-n');
+    tag.textContent=power;
     $('upsGrid').innerHTML=PRIMARY.map(k=>{
       if(v[k]===undefined)return '';
       const[lbl,unit,dp]=UPS_LABELS[k];
@@ -386,7 +424,7 @@ async function refresh(){
     }).join('');
     window._beeper=s.ups.beeper;
     $('beeperBtn').textContent='Beeper: '+(s.ups.beeper===1?'on':s.ups.beeper===0?'off':'–');
-    $('upsCtl').style.display='flex';
+    $('upsCtl').style.display=s.ups_stale?'none':'flex';
     /* HID inspector: log changed values */
     if(!hidPaused){
       const now=new Date();
@@ -405,7 +443,8 @@ async function refresh(){
     }
   }else{
     $('upsModel').textContent='No UPS detected';
-    $('upsTag').innerHTML='<span class="tag tag-n">USB</span>';
+    $('upsTag').className='tag tag-n';
+    $('upsTag').textContent='Disconnected';
     $('upsGrid').innerHTML='<span class="hint">Connect the UPS’s USB cable to the board.</span>';
     $('upsCtl').style.display='none';
   }
@@ -451,7 +490,10 @@ async function refresh(){
   /* mqtt guided result */
   paintMqttResult(sv.mqtt_connected);
 }
-setInterval(refresh,2000);refresh();
+async function pollStatus(){
+  try{await refresh()}finally{setTimeout(pollStatus,2000)}
+}
+pollStatus();
 
 /* ---------- wifi ---------- */
 $('scanBtn').onclick=async()=>{
@@ -588,9 +630,13 @@ $('logFollow').onclick=()=>{
 };
 async function loadLog(){
   try{
-    logText=await fetch('/api/v1/logs').then(r=>r.text());
+    const response=await fetch('/api/v1/logs');
+    if(!response.ok)throw new Error('Log unavailable');
+    logText=await response.text();
     paintLog();
-  }catch(e){}
+  }catch(e){
+    if(!logText)$('logBox').textContent='Could not load device logs.';
+  }
   clearTimeout(logTimer);
   if(logFollowing&&!$('tab-logs').classList.contains('hidden'))
     logTimer=setTimeout(loadLog,2500);
@@ -609,7 +655,7 @@ function paintLog(){
 $('logDownload').onclick=async()=>{
   const a=document.createElement('a');
   a.href=URL.createObjectURL(new Blob([logText],{type:'text/plain'}));
-  a.download='ups-monitor-log.txt';a.click();
+  a.download='ups-lantern-device-log.txt';a.click();
 };
 
 /* ---------- ups controls ---------- */

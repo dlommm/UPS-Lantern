@@ -1,4 +1,4 @@
-# ESP32 UPS Monitor — fleet server stack
+# UPS Lantern fleet server stack
 #
 #   docker compose up -d
 #
@@ -13,7 +13,7 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.server
-    image: upsmond:latest
+    image: ups-lantern:local
     container_name: upsmond
     restart: unless-stopped
     ports:

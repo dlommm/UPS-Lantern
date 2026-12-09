@@ -1,4 +1,4 @@
-// upsim sends a small timestamped UPS trace to an upsmond instance. It lets
+// upsim sends a small timestamped UPS trace to a UPS Lantern server. It lets
 // administrators exercise outages and alert workflows without an ESP32/UPS.
 package main
 
@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"flag"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
 	"strings"
@@ -78,32 +79,30 @@ func post(client *http.Client, url, token, device, contentType string, body []by
 }
 
 func main() {
-	server := flag.String("server", "http://127.0.0.1:8080", "upsmond base URL")
+	server := flag.String("server", "http://127.0.0.1:8080", "UPS Lantern server URL")
 	token := flag.String("token", "", "device join or credential token")
 	device := flag.String("device", "ups-simulator", "simulated device ID")
 	scenario := flag.String("scenario", "outage", "normal, outage, low-battery, or recovery")
 	flag.Parse()
 	if *token == "" {
-		fmt.Println("pass -token from the upsmond Add Device page")
-		return
+		log.Fatal("pass -token from Add device in UPS Lantern")
 	}
 	points, err := trace(*scenario)
 	if err != nil {
-		fmt.Println(err)
-		return
+		log.Fatal(err)
 	}
 	client := &http.Client{Timeout: 10 * time.Second}
 	base := strings.TrimRight(*server, "/")
 	checkin, _ := json.Marshal(map[string]any{"device": *device, "name": "UPS simulator", "fw": "sim-1.0.0", "ip": "127.0.0.1", "uptime_s": 1, "heap_free": 100000, "rssi": -40, "buffered": len(points), "dropped": 0, "config_rev": 0, "mqtt_connected": false, "ota_state": "idle", "ups": map[string]string{"vendor": "Simulator", "product": *scenario, "serial": "SIM-001"}, "ups_attached": true, "ups_stale": false, "last_usb_read_age_s": 0, "upload_healthy": true, "last_upload_age_s": 0})
 	if _, err = post(client, base+"/api/v1/checkin", *token, *device, "application/json", checkin); err != nil {
-		fmt.Println(err)
-		return
+		log.Fatal(err)
 	}
-	anchor := time.Now().UTC()
+	// End the trace at the current time so dashboards querying through now
+	// include the whole scenario as soon as the server acknowledges it.
+	anchor := time.Now().UTC().Add(-points[len(points)-1].at)
 	resp, err := post(client, base+"/api/v1/ingest", *token, *device, "application/x-upsm-v1", frame(points, anchor))
 	if err != nil {
-		fmt.Println(err)
-		return
+		log.Fatal(err)
 	}
 	fmt.Printf("scenario %q uploaded for %s (%d samples); server ack: %s\n", *scenario, *device, len(points), strings.TrimSpace(string(resp)))
 }

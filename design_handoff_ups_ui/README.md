@@ -1,9 +1,9 @@
-# Handoff: UPS Monitor UI Redesign (fleet server + on-device ESP32 UI)
+# Handoff: UPS Lantern UI redesign (fleet server + on-device ESP32 UI)
 
 ## Overview
-Complete UI redesign for the `esp32-ups-mon` project, covering **both** web UIs:
+Complete UI redesign for UPS Lantern, covering **both** web UIs:
 
-1. **upsmond fleet server UI** — `server/web/static/` (currently `index.html` + `app.js` + `style.css`)
+1. **UPS Lantern fleet interface** — `server/web/static/` (currently `index.html` + `app.js` + `style.css`)
 2. **On-device ESP32 web UI** — `firmware/components/webui/assets/index.html` (single embedded file)
 
 The goal is a 1:1 recreation of these designs. Everything UI-related in both codebases may be modified/replaced. Backend endpoints (`/api/v1/admin/*`, `/api/v1/*`) stay as they are unless a screen requires a new one (noted below).
@@ -36,7 +36,7 @@ Spacing: card padding 14–16px; page padding 22px 26px; grid gaps 10–12px; si
 
 ## Fleet Server UI — screens
 
-Shell (all pages): fixed left sidebar 198px — brand row (bolt SVG in accent + "upsmond" 14px/600 + "fleet v0.4.2" 10px dim), then nav items 13px with 8px radius: Fleet, Live (green pulse dot), Analytics, Events, Profiles, Firmware, Alerts (badge count pill `#423a6a`), Add device. Active = bg `rgba(145,132,217,.12)` + text `#d2cefd` + weight 500; hover = bg `rgba(233,233,237,.06)`. Sidebar footer (Fleet page): VictoriaMetrics/MQTT/uptime status lines 10.5px.
+Shell (all pages): fixed left sidebar 198px — brand row (bolt SVG in accent + "UPS Lantern" 14px/600 + "fleet v0.4.2" 10px dim), then nav items 13px with 8px radius: Fleet, Live (green pulse dot), Analytics, Events, Profiles, Firmware, Alerts (badge count pill `#423a6a`), Add device. Active = bg `rgba(145,132,217,.12)` + text `#d2cefd` + weight 500; hover = bg `rgba(233,233,237,.06)`. Sidebar footer (Fleet page): VictoriaMetrics/MQTT/uptime status lines 10.5px.
 
 ### Fleet (mockup id 1b)
 - Header: "Fleet" + "7 of 8 online · updated just now" + right: **Live toggle** (outlined accent pill: green glowing dot + "Live · 5 s ▾", cycles 2/5/15 s or off) + "+ Add device" primary button.

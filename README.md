@@ -1,6 +1,6 @@
-# ESP32-S3 UPS Monitor
+# UPS Lantern
 
-High-resolution UPS monitoring on an ESP32-S3, with Home Assistant integration, a
+UPS Lantern provides high-resolution UPS monitoring on an ESP32-S3, with Home Assistant integration, a
 fleet-management server for Unraid/Docker, and NUT server emulation for graceful
 shutdowns of your other machines.
 
@@ -39,7 +39,7 @@ change** the UPS reports with microsecond timestamps.
 
 ## Quick start
 
-**Server on Unraid** (Compose Manager plugin, prebuilt image):
+**Server on Unraid** (Compose Manager plugin):
 
 ```sh
 # use deploy/docker-compose.unraid.yml as the stack definition
@@ -52,9 +52,15 @@ change** the UPS reports with microsecond timestamps.
 cd deploy && docker compose up -d
 ```
 
-**Releases**: version lives in the root `VERSION` file. Tagging `vX.Y.Z` (or
-running `scripts/release-docker.sh`) publishes
-`registry.ohhcloud.com/dlomm/esp32-ups-mon:X.Y.Z` and updates `:latest`.
+**Container images** are built by [GitHub Actions](https://github.com/dlommm/UPS-Lantern/actions).
+Pushes to `main` update `ghcr.io/dlommm/ups-lantern:latest`. Pushing a `vX.Y.Z` tag
+that matches the root `VERSION` publishes `:X.Y.Z` and updates `:latest`.
+For a private package, sign in to GHCR with an account that can read it or build
+locally with Compose.
+
+**Existing installations** can switch the image in their stack while keeping the
+same `/data` volume and `UPSMOND_*` environment variables. Firmware binaries and
+OTA URLs still use `ups_monitor.bin`.
 
 **Firmware** (needs ESP-IDF ≥5.3):
 

@@ -22,7 +22,7 @@ static void set_defaults(app_cfg_t *c)
     uint8_t mac[6] = {0};
     esp_read_mac(mac, ESP_MAC_WIFI_STA);
     snprintf(c->hostname, sizeof(c->hostname), "ups-monitor-%02x%02x", mac[4], mac[5]);
-    snprintf(c->device_name, sizeof(c->device_name), "UPS Monitor %02X%02X", mac[4], mac[5]);
+    snprintf(c->device_name, sizeof(c->device_name), "UPS Lantern %02X%02X", mac[4], mac[5]);
 
     strlcpy(c->ha_prefix, "homeassistant", sizeof(c->ha_prefix));
     c->mqtt_min_interval_ms = 1000;

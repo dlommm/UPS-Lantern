@@ -1,0 +1,123 @@
+name: Build UPS Lantern
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  firmware:
+    name: ESP32 firmware
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Build firmware and collect OTA artifacts
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE:/project" -w /project/firmware \
+            espressif/idf:v5.5.1 idf.py build
+          cp firmware/build/ups_monitor.bin firmware-dist/
+          cp firmware/build/bootloader/bootloader.bin firmware-dist/
+          cp firmware/build/partition_table/partition-table.bin firmware-dist/
+          cp firmware/build/ota_data_initial.bin firmware-dist/
+          cp VERSION firmware-dist/VERSION
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ups-lantern-firmware
+          path: firmware-dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  server:
+    name: Fleet server tests
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: server
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@40f1582b2485089dde7abd97c1529aa768e1baff # v5
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: server/go.sum
+      - name: Check formatting
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            printf '%s\n' "$unformatted"
+            exit 1
+          fi
+      - run: go vet ./...
+      - run: go test -race ./...
+
+  host:
+    name: Browser helpers and HID parser tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+      - run: |
+          node --check server/web/static/app.js
+          node --check server/web/static/flash/pair.js
+          node --test server/web/static/reliability.test.cjs
+      - run: |
+          gcc -std=c11 -Wall -Werror -Ifirmware/components/ups_hid/include \
+            firmware/components/ups_hid/fixtures/host_test_parse.c \
+            firmware/components/ups_hid/hid_rd_parse.c -o /tmp/hid-parse
+          /tmp/hid-parse firmware/components/ups_hid/fixtures/cyberpower-cp1500pfclcda-0764-0601.hex
+
+  container:
+    name: Publish container image
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref_type == 'tag')
+    needs: [firmware, server, host]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: ups-lantern-container
+      cancel-in-progress: false
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ups-lantern-firmware
+          path: firmware-dist/
+      - name: Build and publish
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          image="ghcr.io/${GITHUB_REPOSITORY,,}"
+          version=$(tr -d '[:space:]' < VERSION)
+          tags=(-t "$image:latest")
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+               [ "$GITHUB_REF_NAME" != "v$version" ]; then
+              printf 'Tag %s must match VERSION (%s) as vX.Y.Z\n' "$GITHUB_REF_NAME" "$version" >&2
+              exit 1
+            fi
+            tags+=(-t "$image:$version")
+          else
+            printf '%s-dev\n' "$version" > VERSION
+          fi
+
+          printf '%s' "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker build -f deploy/Dockerfile.server "${tags[@]}" .
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            docker push "$image:$version"
+          fi
+          docker push "$image:latest"
