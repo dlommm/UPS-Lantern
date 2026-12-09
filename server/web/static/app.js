@@ -101,6 +101,7 @@ const state = {
   anSelected: null,
   detRange: 3600,
   evFilter: 'all',
+  openWifi: false,
 };
 let plots = [];             // live uPlot instances (destroyed on nav)
 let pageTimers = [];        // per-page intervals
@@ -181,6 +182,7 @@ function navigate(page, deviceId) {
 function route(event) {
   const h = location.hash.replace(/^#\/?/, '');
   const [p, arg] = h.split('/');
+  state.openWifi = p === 'add' && arg === 'wifi';
   clearPage();
   const generation = ++pageGeneration;
   state.deviceId = null;
@@ -201,7 +203,7 @@ function route(event) {
   const render = {
     fleet: state.deviceId ? renderDevice : renderFleet,
     live: renderLive, analytics: renderAnalytics, events: renderEvents,
-    alerts: renderEvents, profiles: renderProfiles, firmware: renderFirmware, add: renderAdd,
+    alerts: renderAlerts, profiles: renderProfiles, firmware: renderFirmware, add: renderAdd,
   }[state.page];
   const content = $('content');
   content.innerHTML = '<p class="muted" role="status">Loading…</p>';
@@ -239,10 +241,10 @@ async function renderFleet() {
   const generation = pageGeneration;
   const c = $('content');
   c.innerHTML = `
-  <div class="page-head">
-    <h1 class="page-title">Fleet</h1>
+  <div class="page-head fleet-header">
+    <div><h1 class="page-title">Fleet</h1><p class="page-sub" id="fleetSub">Loading devices…</p></div>
     <div class="fleet-controls">
-      <label for="liveInterval">Refresh</label>
+      <label class="visually-hidden" for="liveInterval">Refresh interval</label>
       <select class="input" id="liveInterval">
         <option value="2">Every 2 s</option>
         <option value="5">Every 5 s</option>
@@ -252,10 +254,10 @@ async function renderFleet() {
       <button class="btn btn-secondary" id="manualRefresh">Refresh now</button>
       <a class="btn btn-primary" href="#/add">Add device</a>
     </div>
-    <p class="page-sub" id="fleetSub">Loading devices…</p>
   </div>
   <div class="grid-4 card fleet-stats" id="fleetStats"></div>
   <div class="alerts-grid" id="fleetAlerts" style="margin-bottom:16px"></div>
+  <h2 class="card-title device-list-title">UPS monitors</h2>
   <div class="card desktop-only fleet-table" role="region" aria-label="UPS devices" tabindex="0">
     <table class="table" id="fleetTable">
       <thead><tr><th scope="col" colspan="2">Device</th><th scope="col">UPS model</th><th scope="col">Power status</th>
@@ -306,12 +308,12 @@ function paintFleetSub() {
   $('fleetSub').textContent = state.lastUpdated ? `${counts} · ${status}` : status;
 }
 
-const fleetMarkup = new WeakMap();
-function updateFleetRows(container, html) {
-  if (fleetMarkup.get(container) === html) return;
+const renderedMarkup = new WeakMap();
+function replaceMarkup(container, html) {
+  if (renderedMarkup.get(container) === html) return;
   const focus = container.contains(document.activeElement) ? document.activeElement.getAttribute('href') : null;
   container.innerHTML = html;
-  fleetMarkup.set(container, html);
+  renderedMarkup.set(container, html);
   if (focus) [...container.querySelectorAll('a')].find(link => link.getAttribute('href') === focus)?.focus({ preventScroll: true });
 }
 
@@ -370,7 +372,7 @@ function paintFleet() {
       </div>
     </div>`);
   }
-  updateFleetRows($('fleetAlerts'), cards.join(''));
+  replaceMarkup($('fleetAlerts'), cards.join(''));
   $('fleetAlerts').style.display = cards.length ? '' : 'none';
 
   // device table
@@ -400,7 +402,7 @@ function paintFleet() {
   const empty = state.deviceLoadFailed
     ? 'No device data available.'
     : 'No devices yet. <a href="#/add">Add your first UPS monitor</a>.';
-  updateFleetRows($('fleetRows'), rows.join('') ||
+  replaceMarkup($('fleetRows'), rows.join('') ||
     `<tr><td colspan="11" class="muted">${empty}</td></tr>`);
 
   const list = state.devices.map(d => {
@@ -416,7 +418,7 @@ function paintFleet() {
           [w != null ? Math.round(w) + ' W' : '', load != null ? Math.round(load) + '% load' : '', batt != null ? Math.round(batt) + '% charge' : ''].filter(Boolean).join(' · ')}</span>
       </span></a>`;
   }).join('');
-  updateFleetRows($('fleetList'), list || `<p class="muted">${empty}</p>`);
+  replaceMarkup($('fleetList'), list || `<p class="muted">${empty}</p>`);
 }
 
 async function refreshSparks() {
@@ -461,15 +463,33 @@ async function renderDevice() {
   if (generation !== pageGeneration) return;
   const d = info.device;
   $('content').innerHTML = `
-    <div class="page-head"><a href="#/fleet">Fleet /</a><h1 class="page-title">${esc(name(d))}</h1><span id="devTag"></span></div>
-    <p class="hint">${esc(d.ups?.vendor || '')} ${esc(d.ups?.product || '')} · ${esc(id)}</p>
-    <div class="action-row"><button class="btn btn-secondary" id="devTest" disabled>Run self-test</button><button class="btn btn-secondary" id="beepOn" disabled>Enable beeper</button><button class="btn btn-secondary" id="beepOff" disabled>Silence beeper</button><button class="btn btn-secondary" id="devDiag" disabled>Refresh diagnostics</button><a class="btn btn-secondary" href="/api/v1/admin/${path}/support" download>Download redacted support bundle</a></div>
-    <div class="card"><div class="card-title">Component health</div><p id="measAge" class="hint" role="status"></p><div class="stat-grid" id="healthGrid"></div></div>
-    <div class="card"><div class="card-title">UPS measurements</div><div class="stat-grid" id="measGrid"></div></div>
-    <div class="card"><div class="card-title">NUT server</div><p id="nutBox" class="hint"></p></div>
-    <div class="card"><div class="card-title">Device commands</div><div id="commandList" aria-live="polite" class="hint">Loading…</div></div>
-    <div class="chip-row" id="detRanges" aria-label="Chart time range"></div>
-    <div class="grid-2" id="detCharts"></div>
+    <header class="ops-header">
+      <a class="back-link" href="#/fleet">Back to fleet</a>
+      <div class="device-heading"><h1 class="page-title">${esc(name(d))}</h1><span id="devTag"></span></div>
+      <p class="muted">${esc(d.ups?.vendor || '')} ${esc(d.ups?.product || '')}${d.name && d.name !== id ? ' · ' + esc(id) : ''}</p>
+    </header>
+    <section class="card telemetry-panel">
+      <h2 class="card-title">UPS readings</h2>
+      <div class="stat-grid" id="measGrid"></div>
+      <p id="measAge" class="hint">Loading the latest readings…</p>
+    </section>
+    <details class="card disclosure">
+      <summary>Controls and diagnostics</summary>
+      <div class="action-row">
+        <button class="btn btn-secondary" id="devTest" disabled>Run self-test</button>
+        <button class="btn btn-secondary" id="beepOn" disabled>Enable beeper</button>
+        <button class="btn btn-secondary" id="beepOff" disabled>Silence beeper</button>
+        <button class="btn btn-secondary" id="devDiag" disabled>Refresh diagnostics</button>
+        <a class="btn btn-secondary" href="/api/v1/admin/${path}/support" download>Download support bundle</a>
+      </div>
+      <h2 class="card-title">Component health</h2><div class="stat-grid" id="healthGrid"></div>
+      <h2 class="card-title">NUT server</h2><p id="nutBox" class="hint"></p>
+      <h2 class="card-title">Device commands</h2><div id="commandList" aria-live="polite" class="hint">Loading…</div>
+    </details>
+    <section class="device-history">
+      <div class="section-head"><h2 class="card-title">Measurement history</h2><div class="chip-row" id="detRanges" role="group" aria-label="Chart time range"></div></div>
+      <div class="grid-2" id="detCharts"></div>
+    </section>
     <div class="card"><div class="card-title">Battery health</div><p class="hint">Full-charge runtime compared within a 10 W load band. Runtime is an estimate; this does not measure battery capacity.</p><div id="battHealth">Loading…</div><div class="action-row"><label>Battery installation / replacement date<input class="input" id="batteryDate" type="date" value="${esc((d.battery_installed_at || '').slice(0,10))}"></label><label>Maintenance note<input class="input" id="batteryNote" maxlength="500"></label><button class="btn btn-secondary" id="batterySave">Record replacement</button></div><div id="batteryHistory" class="hint"></div></div>
     <div class="card"><div class="card-title">Configuration</div><div class="grid-4">
     <label>Name<input class="input" id="cfName" value="${esc(d.name || '')}"></label><label>Group<input class="input" id="cfGroup" value="${esc(d.group || '')}"></label><label>Profile<input class="input" id="cfProfile" value="${esc(d.profile || '')}"></label><label>Firmware pin<input class="input" id="cfTarget" value="${esc(d.target_fw || '')}"></label></div>
@@ -485,10 +505,19 @@ async function renderDevice() {
       if (generation !== pageGeneration) return;
       const row = state.devices.find(x=>x.id===id) || info.device, h = row.health || {}, fresh = Reliability.freshness(row);
       const modernHealth = 'ups_attached' in h || 'last_usb_read_age_s' in h;
-      $('devTag').innerHTML=`<span class="tag ${['fresh','legacy'].includes(fresh)?'tag-ok':'tag-warn'}">${esc(statusOf(row).toUpperCase())}</span>`;
+      const powerState = statusOf(row);
+      const tone = powerState === 'online' ? 'tag-ok' : powerState === 'offline' ? 'tag-bad' : 'tag-warn';
+      $('devTag').innerHTML = `<span class="tag ${tone}">${fleetStatusLabels[powerState] || powerState}</span>`;
       $('measAge').textContent=`ESP32 check-in ${agoPhrase(row.last_seen)} · UPS data ${fresh==='legacy'?'available (legacy health schema)':fresh} · successful USB read ${h.last_usb_read_age_s == null ? 'not reported' : fmtUptime(h.last_usb_read_age_s) + ' before check-in'}`;
       $('healthGrid').innerHTML=[['ESP32',row.online?'reachable':'offline'],['UPS',fresh==='legacy'?'legacy telemetry':fresh],['MQTT',h.mqtt_connected?'connected':'disconnected'],['History upload',h.upload_healthy===true?'healthy':h.upload_healthy===false?'waiting / failed':'unknown'],['Last upload age',h.last_upload_age_s==null?'unknown':fmtUptime(h.last_upload_age_s)],['Firmware',row.fw],['OTA',(h.ota_state || 'not reported')+(h.ota_rejected?' · rolled back '+h.ota_rejected:'')],['Reset reason',h.reset_reason || 'not reported'],['USB reconnects',modernHealth?h.usb_reconnects:'not reported'],['Buffer',h.buffer_capacity>0?`${h.buffered ?? '–'} / ${h.buffer_capacity}`:`${h.buffered ?? '–'} / unknown`],['Critical records dropped',modernHealth?h.critical_dropped:'not reported'],['Stack headroom',h.stack_min_bytes>0?h.stack_min_bytes+' B'+(h.stack_min_task?' ('+h.stack_min_task+')':''):'unknown'],['Free heap',kb(h.heap_free)],['Wi-Fi RSSI',h.rssi==null?'unknown':h.rssi+' dBm']].map(([l,v])=>cell(l,v)).join('');
-      $('measGrid').innerHTML=[['input_voltage','Input voltage','V'],['output_watts','Output power','W'],['load_percent','Load','%'],['battery_percent','Battery charge','%'],['runtime_seconds','Runtime','s'],['battery_voltage','Battery voltage','V']].map(([f,l,u])=>cell(l,live(row,f)==null?'Unavailable':r1(live(row,f))+' '+u)).join('');
+      $('measGrid').innerHTML = [
+        ['output_watts', 'Output', 'W'], ['battery_percent', 'Battery', '%'],
+        ['runtime_seconds', 'Est. runtime', ''], ['load_percent', 'Load', '%'],
+        ['input_voltage', 'Input voltage', 'V'], ['battery_voltage', 'Battery voltage', 'V'],
+      ].map(([field, label, unit]) => {
+        const value = live(row, field);
+        return cell(label, value == null ? '–' : field === 'runtime_seconds' ? fmtMin(value) : r1(value) + ' ' + unit);
+      }).join('');
       const nutOn = info.effective_config?.nut_enabled;
       $('nutBox').textContent = nutOn === true
         ? `Serving read-only NUT on TCP 3493 at ${d.ip || 'the device LAN address'}. Configure your UPS monitor to use ${id}@${d.ip || 'device-ip'}; authentication ${info.effective_config?.nut_pass ? 'is enabled' : 'is not configured'}.`
@@ -525,16 +554,54 @@ async function renderDevice() {
   refresh(); every(5000,refresh); battery();
   const ranges=[['15m',900],['1h',3600],['6h',21600],['24h',86400],['7d',604800]];
   const rangeEl=$('detRanges');
-  rangeEl.innerHTML=ranges.map(([label,seconds])=>`<button class="chip${seconds===state.detRange?' active':''}" data-s="${seconds}">${label}</button>`).join('')+'<span class="hint-faint">µs-resolution · every value change recorded</span>';
-  rangeEl.querySelectorAll('.chip').forEach(b=>b.onclick=()=>{state.detRange=Number(b.dataset.s);rangeEl.querySelectorAll('.chip').forEach(x=>x.classList.toggle('active',x===b));drawDeviceCharts();});
-  async function drawDeviceCharts(){
-    const holder=$('detCharts');if(!holder||state.deviceId!==id)return;
-    plots.forEach(p=>p.destroy());plots=[];
-    const charts=[['output_watts','Output power (W)'],['input_voltage','Input voltage (V)'],['battery_percent','Battery (%)'],['load_percent','Load (%)']];
-    holder.innerHTML=charts.map(([m,label],i)=>`<div class="chart-card"><div class="ct">${label}</div><div id="detChart${i}"></div></div>`).join('');
-    for(let i=0;i<charts.length;i++){const [metric]=charts[i],s=await series(id,metric,state.detRange),el=$('detChart'+i);if(!el)return;if(!s.xs.length){el.textContent='No data for this range';continue;}plots.push(new uPlot(uplotOpts(Math.max(240,el.clientWidth||holder.clientWidth/2-24),110,metric==='battery_percent'?'oklch(0.78 0.1 80)':'#968ae0'),[s.xs,s.ys],el));}
+  rangeEl.innerHTML = ranges.map(([label, seconds]) => `<button class="chip${seconds === state.detRange ? ' active' : ''}" aria-pressed="${seconds === state.detRange}" data-s="${seconds}">${label}</button>`).join('');
+  rangeEl.querySelectorAll('.chip').forEach(button => button.onclick = () => {
+    state.detRange = Number(button.dataset.s);
+    rangeEl.querySelectorAll('.chip').forEach(chip => {
+      chip.classList.toggle('active', chip === button);
+      chip.setAttribute('aria-pressed', chip === button);
+    });
+    drawDeviceCharts();
+  });
+  let chartGeneration = 0;
+  async function drawDeviceCharts() {
+    const holder = $('detCharts');
+    if (!holder || generation !== pageGeneration) return;
+    const request = ++chartGeneration;
+    plots.forEach(plot => plot.destroy());
+    plots = [];
+    const charts = [['output_watts','Output power (W)'], ['input_voltage','Input voltage (V)'],
+      ['battery_percent','Battery (%)'], ['load_percent','Load (%)']];
+    holder.innerHTML = charts.map(([,label]) => `<section class="chart-card">
+      <h3 class="ct">${label}</h3><div class="chart-body">Loading…</div>
+    </section>`).join('');
+    const data = await Promise.all(charts.map(([metric]) => series(id, metric, state.detRange)));
+    if (generation !== pageGeneration || request !== chartGeneration) return;
+    holder.querySelectorAll('.chart-body').forEach((chart, index) => {
+      const {xs, ys} = data[index];
+      chart.textContent = '';
+      if (!xs.length) {
+        chart.textContent = 'No data in this time range.';
+        return;
+      }
+      const color = charts[index][0] === 'battery_percent' ? 'oklch(0.78 0.1 80)' : '#968ae0';
+      const plot = mountPlot(uplotOpts(chart.clientWidth, 140, color), [xs, ys], chart);
+      plots.push(plot);
+    });
   }
+
   drawDeviceCharts();
+}
+
+function mountPlot(options, data, holder) {
+  const resize = new ResizeObserver(() => {
+    const width = Math.max(holder.clientWidth, 200);
+    if (width !== plot.width) plot.setSize({width, height: plot.height});
+  });
+  options.hooks = {...options.hooks, destroy: [() => resize.disconnect()]};
+  const plot = new uPlot(options, data, holder);
+  resize.observe(holder);
+  return plot;
 }
 
 function uplotOpts(w, h, stroke, fill) {
@@ -571,14 +638,17 @@ async function renderAnalytics() {
   analyticsTimer = null;
   const c = $('content');
   c.innerHTML = `
-  <div class="page-head" style="margin-bottom:14px">
+  <header class="ops-header">
     <h1 class="page-title">Analytics</h1>
-    <div class="seg" id="anMetric">${AN_METRICS.map(([k, l]) =>
-      `<button class="seg-opt${k === state.anMetric ? ' active on-accent-light' : ''}" data-m="${k}">${l}</button>`).join('')}</div>
-    <div class="chip-row" id="anRanges">${AN_RANGES.map(([l, s]) =>
-      `<button class="chip${s === state.anRange ? ' active' : ''}" data-s="${s}">${l}</button>`).join('')}</div>
-    <button class="live-chip${state.anLive ? '' : ' off'}" id="anLive">
-      <span class="dot dot-sm ${state.anLive ? 'dot-ok glow' : 'dot-idle'}"></span>Live · charts follow now</button>
+    <p class="muted">Compare power, battery, and load across your monitors.</p>
+  </header>
+  <div class="analytics-controls">
+    <div class="seg" id="anMetric" role="group" aria-label="Measurement">${AN_METRICS.map(([k, l]) =>
+      `<button class="seg-opt${k === state.anMetric ? ' active on-accent-light' : ''}" data-m="${k}" aria-pressed="${k === state.anMetric}">${l}</button>`).join('')}</div>
+    <div class="chip-row" id="anRanges" role="group" aria-label="Time range">${AN_RANGES.map(([l, s]) =>
+      `<button class="chip${s === state.anRange ? ' active' : ''}" data-s="${s}" aria-pressed="${s === state.anRange}">${l}</button>`).join('')}</div>
+    <button class="live-chip${state.anLive ? '' : ' off'}" id="anLive" aria-pressed="${state.anLive}">
+      <span class="dot dot-sm ${state.anLive ? 'dot-ok' : 'dot-idle'}" aria-hidden="true"></span>${state.anLive ? 'Auto-refresh on' : 'Auto-refresh off'}</button>
     <span style="margin-left:auto;font-size:11px;color:var(--dim)" id="anCount"></span>
   </div>
   <div class="card" style="margin-bottom:12px">
@@ -655,7 +725,7 @@ async function drawAnalytics() {
     // power-lost event annotations in range
     const evs = state.events.filter(e => /lost/.test(e.kind) &&
       new Date(e.ts).getTime() / 1000 > base[0]);
-    const opts = uplotOpts(holder.clientWidth - 8, 190, '#968ae0');
+    const opts = uplotOpts(holder.clientWidth, 220, '#968ae0');
     opts.series = seriesOpts;
     opts.hooks = {
       draw: [u => {
@@ -674,12 +744,13 @@ async function drawAnalytics() {
         }
       }],
     };
-    const p = new uPlot(opts, cols, holder);
+    const p = mountPlot(opts, cols, holder);
     p._an = true;
     plots.push(p);
   }
 
   // small multiples
+  const focusedDevice = $('anMinis').contains(document.activeElement) ? document.activeElement.dataset.id : null;
   $('anMinis').innerHTML = data.map(r => {
     const st = statusOf(r.d);
     if (st === 'offline' || !r.s.ys.length) {
@@ -692,16 +763,19 @@ async function drawAnalytics() {
     const ys = downsample(r.s.ys, 60);
     const avg = r.s.ys.reduce((a, b) => a + b, 0) / r.s.ys.length;
     const sel = state.anSelected === r.d.id;
-    return `<div class="mini-card${sel ? (st === 'onbatt' ? ' selected-warn' : ' selected') : ''}" data-id="${esc(r.d.id)}">
+    return `<button class="mini-card${sel ? (st === 'onbatt' ? ' selected-warn' : ' selected') : ''}" data-id="${esc(r.d.id)}" aria-pressed="${sel}">
       <div style="display:flex;align-items:baseline"><span style="font-size:11.5px;font-weight:600">${esc(name(r.d))}</span>
         <span style="margin-left:auto;font-size:13px;font-weight:600${st === 'onbatt' ? ';color:var(--warn-text)' : ''}">${Math.round(r.last)}${metric === 'output_watts' ? ' W' : metric === 'input_voltage' ? ' V' : metric === 'energy_wh' ? ' Wh' : '%'}</span></div>
       ${sparkSVG(ys, 260, 26, r.color, 1.3, true)}
       <div style="font-size:9.5px;color:${sel && st === 'onbatt' ? 'var(--warn-text)' : 'var(--faint)'}">${sel ? 'selected — drill-down below' :
-        `avg ${Math.round(avg)} · min ${Math.round(Math.min(...r.s.ys))} · max ${Math.round(Math.max(...r.s.ys))}`}</div></div>`;
+        `avg ${Math.round(avg)} · min ${Math.round(Math.min(...r.s.ys))} · max ${Math.round(Math.max(...r.s.ys))}`}</div></button>`;
   }).join('');
-  $('anMinis').querySelectorAll('.mini-card[data-id]').forEach(el => el.onclick = () => {
-    state.anSelected = state.anSelected === el.dataset.id ? null : el.dataset.id;
-    drawAnalytics();
+  $('anMinis').querySelectorAll('.mini-card[data-id]').forEach(button => {
+    if (button.dataset.id === focusedDevice) button.focus({preventScroll:true});
+    button.onclick = () => {
+      state.anSelected = state.anSelected === button.dataset.id ? null : button.dataset.id;
+      drawAnalytics();
+    };
   });
 
   // drill-down
@@ -714,11 +788,11 @@ async function drawAnalytics() {
       <span class="card-title">${esc(name(d))}</span>
       ${st === 'onbatt' ? '<span class="tag tag-warn">ON BATTERY</span>' : st === 'offline' ? '<span class="tag tag-bad">OFFLINE</span>' : '<span class="tag tag-ok">ON LINE</span>'}
       <span class="hint">drill-down · same range &amp; metric</span>
-      <button class="btn btn-ghost" style="margin-left:auto" onclick="navigate('fleet','${esc(d.id)}')">Open device page →</button>
+      <a class="btn btn-secondary" href="${deviceLink(d)}">Open device</a>
       <button class="btn btn-ghost" style="color:var(--text-2)" id="anClose">✕ Close</button>
     </div>
     <div style="display:flex;gap:16px;flex-wrap:wrap">
-      <div id="anDrillChart" style="flex:1;min-width:300px"></div>
+      <div id="anDrillChart" class="analytics-drill-chart"></div>
       <div style="flex:none;display:grid;grid-template-columns:1fr 1fr;gap:8px 20px;align-content:center;font-size:11px;color:var(--text-2)">
         <span>now <b style="color:var(--text);font-weight:600">${Math.round(selRow.last)}</b></span>
         <span>avg <b style="color:var(--text);font-weight:600">${Math.round(s.ys.reduce((a, b) => a + b, 0) / s.ys.length)}</b></span>
@@ -732,8 +806,8 @@ async function drawAnalytics() {
     </div></div>`;
   $('anClose').onclick = () => { state.anSelected = null; drawAnalytics(); };
   const holder2 = $('anDrillChart');
-  const p2 = new uPlot(
-    uplotOpts(holder2.clientWidth - 8 || 700, 120,
+  const p2 = mountPlot(
+    uplotOpts(holder2.clientWidth, 150,
       st === 'onbatt' ? 'oklch(0.78 0.1 80)' : '#968ae0', 'rgba(150,138,224,.10)'),
     [s.xs, s.ys], holder2);
   p2._an = true;
@@ -755,50 +829,93 @@ function kindMeta(kind) {
   return { cls: 'kind-info', cat: 'device' };
 }
 
+const eventPageSize = 12;
+let visibleEvents = eventPageSize;
+let timelineUnavailable = false;
+
 async function renderEvents() {
-  const c = $('content');
-  c.innerHTML = `
-  <div class="events-grid" id="evGrid">
-    <div style="grid-column:1/-1" class="page-head">
-      <h1 class="page-title">Events &amp; alerting</h1>
-      <span class="page-sub" id="evSub"></span>
-      <div class="chip-row" style="margin-left:auto" id="evChips">
-        ${['all', 'power', 'battery', 'device'].map(f =>
-          `<button class="chip${state.evFilter === f ? ' active' : ''}" data-f="${f}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}
-      </div>
-    </div>
-    <div>
-      <div class="card">
-        <div class="card-title" style="margin-bottom:10px">Timeline</div>
-        <div id="evList"><span class="hint">Loading…</span></div>
-      </div>
-      <div class="card">
-        <div class="card-title" style="margin-bottom:10px">Crash reports</div>
-        <div id="cdList" class="hint">Loading…</div>
-      </div>
-    </div>
-    <div style="display:flex;flex-direction:column;gap:12px">
-      <div class="card" style="margin:0">
-        <div style="display:flex;align-items:baseline;margin-bottom:10px">
-          <span class="card-title">Alerting events</span>
-          <span class="hint" style="margin-left:auto">sent to every configured channel · tune below in Notification rules</span></div>
-        <div style="display:flex;flex-direction:column;gap:8px;font-size:12px">
-          ${[['Power lost / restored', 'all devices → all channels'],
-             ['Battery low / shutdown imminent', 'all devices → all channels'],
-             ['Overload / brownout', 'all devices → all channels'],
-             ['Battery needs replacement', 'all devices → all channels'],
-             ['Device offline / online', 'all devices → all channels'],
-             ['Crash dump uploaded', 'all devices → all channels']].map(([r, s]) =>
-            `<div style="display:flex;align-items:center;gap:8px"><span class="dot dot-sm dot-accent"></span>
-              <span>${r}</span><span style="margin-left:auto;color:var(--dim);font-size:11px">${s}</span></div>`).join('')}
+  $('content').innerHTML = `
+    <header class="ops-header">
+      <h1 class="page-title">Events</h1>
+      <p class="muted">Power changes, outages, and monitor activity.</p>
+    </header>
+    <div class="events-grid">
+      <section class="card">
+        <div class="section-head">
+          <h2 class="card-title">Timeline</h2>
+          <div class="chip-row" id="evChips" role="group" aria-label="Filter events">
+            ${[['all','All'],['power','Power'],['battery','Battery'],['device','Device']].map(([key,label]) =>
+              `<button class="chip${state.evFilter === key ? ' active' : ''}" data-f="${key}" aria-pressed="${state.evFilter === key}">${label}</button>`).join('')}
+          </div>
         </div>
+        <div id="evList"><p class="hint">Loading events…</p></div>
+        <div class="list-footer">
+          <span class="hint" id="evSub" role="status"></span>
+          <button class="btn btn-secondary" id="evMore" hidden>Show more</button>
+        </div>
+      </section>
+      <div class="panel-stack">
+        <section class="card" id="outages"></section>
+        <section class="card">
+          <h2 class="card-title">Crash reports</h2>
+          <div id="cdList" class="hint">Loading crash reports…</div>
+        </section>
+        <section class="card">
+          <div class="section-head">
+            <h2 class="card-title">Server log</h2>
+            <div class="chip-row">
+              <button class="btn btn-secondary" id="srvLogRefresh">Refresh</button>
+              <button class="btn btn-secondary" id="srvLogDownload">Download</button>
+            </div>
+          </div>
+          <pre class="well server-log" id="srvLogBox">Select Refresh to load the log.</pre>
+        </section>
       </div>
-      <div class="card" style="margin:0">
+    </div>`;
+  visibleEvents = eventPageSize;
+  $('evMore').onclick = event => {
+    visibleEvents += eventPageSize;
+    paintTimeline();
+    if (event.currentTarget.hidden) $('evList').lastElementChild?.querySelector('time')?.focus();
+  };
+  $('evChips').querySelectorAll('button').forEach(button => button.onclick = () => {
+    state.evFilter = button.dataset.f;
+    visibleEvents = eventPageSize;
+    $('evChips').querySelectorAll('button').forEach(filter => {
+      filter.classList.toggle('active', filter === button);
+      filter.setAttribute('aria-pressed', filter === button);
+    });
+    paintTimeline();
+  });
+  loadDevices().then(paintTimeline);
+  loadTimeline();
+  loadCoredumps();
+  mountOutages();
+  every(15000, loadTimeline);
+  $('srvLogRefresh').onclick = loadSrvLog;
+  $('srvLogDownload').onclick = async () => {
+    const t = await loadSrvLog();
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' }));
+    a.download = 'ups-lantern-server-log.txt';
+    a.click();
+  };
+}
+
+async function renderAlerts() {
+  $('content').innerHTML = `
+    <header class="ops-header">
+      <h1 class="page-title">Alerts</h1>
+      <p class="muted">Configure where notifications go and check their delivery.</p>
+    </header>
+    <div class="events-grid">
+      <div class="panel-stack">
+      <section class="card">
         <div style="display:flex;align-items:baseline;margin-bottom:10px">
-          <span class="card-title">Channels</span>
-          <button class="btn btn-ghost" style="margin-left:auto;font-size:11.5px" id="chCfgToggle">Configure ▾</button></div>
+          <h2 class="card-title">Notification channels</h2>
+          <button class="btn btn-ghost" style="margin-left:auto;font-size:11.5px" id="chCfgToggle" aria-expanded="false" aria-controls="chCfg">Configure channels</button></div>
         <div id="chList" style="display:flex;flex-direction:column;gap:8px;font-size:12px"></div>
-        <div class="hint-faint" id="chResult" style="margin-top:10px"></div>
+        <div class="hint-faint" id="chResult" role="status" style="margin-top:10px"></div>
         <div id="chCfg" class="hidden" style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(233,233,237,.07)">
           <div class="row">
             <div class="field"><label for="alWebhook">Webhook URL (POST JSON)</label><input class="input" id="alWebhook"></div>
@@ -825,32 +942,33 @@ async function renderEvents() {
             <div class="field"><label for="alSmtpTo">To (comma-separated)</label><input class="input" id="alSmtpTo" placeholder="you@example.com" autocomplete="off"></div>
           </div>
           <div style="display:flex;gap:8px;margin-top:10px">
-            <button class="btn btn-primary" id="alSave">Save channels</button>
+            <button class="btn btn-primary" id="alSave" disabled>Save channels</button>
           </div>
         </div>
-      </div>
-      <div class="card" style="margin:0">
-        <div style="display:flex;align-items:baseline;gap:8px;margin-bottom:8px">
-          <span class="card-title">Server log</span>
-          <button class="btn btn-ghost" style="margin-left:auto;font-size:11px" id="srvLogRefresh">Refresh</button>
-          <button class="btn btn-ghost" style="font-size:11px" id="srvLogDownload">Download</button></div>
-        <pre class="well" id="srvLogBox" style="max-height:300px;overflow:auto;white-space:pre-wrap;word-break:break-all">Click Refresh to load.</pre>
-      </div>
-    </div>
-  </div>`;
-  $('evChips').querySelectorAll('.chip').forEach(b => b.onclick = () => {
-    state.evFilter = b.dataset.f;
-    $('evChips').querySelectorAll('.chip').forEach(x => x.classList.toggle('active', x === b));
-    paintTimeline();
-  });
-  $('chCfgToggle').onclick = () => $('chCfg').classList.toggle('hidden');
+      </section>
 
-  loadTimeline();
+        <details class="card disclosure">
+          <summary>Notification rules</summary>
+          <p class="hint">Rules filter notifications by device and event. Delay and deduplication use seconds. An empty list uses the default rules.</p>
+          <label for="alertRulesEditor">Rules (JSON)</label>
+          <textarea id="alertRulesEditor" class="input" rows="8" spellcheck="false" aria-describedby="ruleExample" disabled></textarea>
+          <details class="rule-example"><summary>Example rule</summary><pre class="well" id="ruleExample">[{"device":"","kinds":["device_offline"],"delay_seconds":60,"dedup_seconds":300,"enabled":true}]</pre></details>
+          <button id="alertRulesSave" class="btn btn-primary" disabled>Save notification rules</button>
+        </details>
+      </div>
+      <section class="card">
+        <h2 class="card-title">Delivery history</h2>
+        <div id="deliveryHistory" class="hint">Loading delivery history…</div>
+      </section>
+    </div>`;
+  $('chCfgToggle').onclick = event => {
+    const open = !$('chCfg').classList.toggle('hidden');
+    event.currentTarget.setAttribute('aria-expanded', open);
+  };
+  $('alertRulesSave').onclick = saveAlertRules;
   loadChannels();
-  loadCoredumps();
-  mountReliabilityEvents();
-  every(15000, loadTimeline);
-
+  loadDeliveryHistory();
+  every(15000, loadDeliveryHistory);
   $('alSave').onclick = async () => {
     try {
       await api('alerts', { method: 'POST', body: JSON.stringify({
@@ -866,50 +984,54 @@ async function renderEvents() {
       loadChannels();
     } catch (e) { toast('Save failed: ' + e.message); }
   };
-  $('srvLogRefresh').onclick = loadSrvLog;
-  $('srvLogDownload').onclick = async () => {
-    const t = await loadSrvLog();
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([t], { type: 'text/plain' }));
-    a.download = 'ups-lantern-server-log.txt';
-    a.click();
-  };
 }
 
 async function loadTimeline() {
-  try { state.events = (await api('events?limit=300')) || []; } catch (e) { return; }
+  try {
+    state.events = (await api('events?limit=300')) || [];
+    timelineUnavailable = false;
+  } catch (e) { timelineUnavailable = true; }
   paintTimeline();
 }
+
 function paintTimeline() {
   const el = $('evList');
   if (!el) return;
-  const alerts24 = state.events.filter(e =>
-    Date.now() - new Date(e.ts).getTime() < 86400000 && kindMeta(e.kind).cls === 'kind-warn').length;
-  if ($('evSub')) $('evSub').textContent = `last 24 h · ${alerts24} alert${alerts24 === 1 ? '' : 's'} fired`;
-  const list = state.events.filter(e =>
-    state.evFilter === 'all' || kindMeta(e.kind).cat === state.evFilter);
-  el.innerHTML = list.slice(0, 60).map(e => {
-    const m = kindMeta(e.kind);
-    const t = new Date(e.ts);
-    const time = Date.now() - t.getTime() < 86400000
-      ? t.toTimeString().slice(0, 8)
-      : Date.now() - t.getTime() < 172800000 ? 'yesterday' : ago(e.ts) + ' ago';
-    const dev = state.devices.find(d => d.id === e.device);
+  const list = state.events.filter(event =>
+    state.evFilter === 'all' || kindMeta(event.kind).cat === state.evFilter);
+  const shown = Math.min(list.length, visibleEvents);
+  $('evSub').textContent = timelineUnavailable
+    ? 'Event history could not be refreshed.'
+    : (shown ? `Showing ${shown} of ${list.length} recent events` : '');
+  $('evMore').hidden = shown === list.length;
+  const html = list.slice(0, shown).map(event => {
+    const meta = kindMeta(event.kind);
+    const date = new Date(event.ts);
+    const sameDay = date.toDateString() === new Date().toDateString();
+    const time = sameDay ? date.toLocaleTimeString() : date.toLocaleDateString();
+    const device = state.devices.find(d => d.id === event.device);
     return `<div class="timeline-row">
-      <span class="ev-time">${time}</span>
-      <span class="ev-dev">${esc(dev ? name(dev) : e.device)}</span>
-      <span class="${m.cls}">${esc(e.kind.replaceAll('_', ' '))}</span>
-      <span style="color:var(--dim)">${esc(e.detail || '')}</span></div>`;
-  }).join('') || '<span class="hint">No events recorded yet.</span>';
+      <time class="ev-time" tabindex="-1" datetime="${esc(event.ts)}" title="${esc(date.toLocaleString())}">${esc(time)}</time>
+      <span class="ev-dev">${device ? `<a href="${deviceLink(device)}">${esc(name(device))}</a>` : esc(event.device)}</span>
+      <span class="ev-kind ${meta.cls}">${esc(event.kind.replaceAll('_', ' '))}</span>
+      ${event.detail ? `<span class="ev-detail muted">${esc(event.detail)}</span>` : ''}
+    </div>`;
+  }).join('') || `<p class="hint">${timelineUnavailable ? 'Event history is unavailable.' : state.evFilter === 'all' ? 'No events recorded yet.' : 'No events match this filter.'}</p>`;
+  replaceMarkup(el, html);
 }
 
 async function loadChannels() {
-  const cfg = await api('alerts').catch(() => null);
   const el = $('chList');
-  if (!el) return;
+  const cfg = await api('alerts').catch(() => null);
+  if (!el?.isConnected) return;
   if (!cfg) { el.innerHTML = '<span class="hint">Alerting unavailable.</span>'; return; }
   alertRules = cfg.rules || [];
-  if ($('alertRulesEditor')) $('alertRulesEditor').value = JSON.stringify(alertRules, null, 2);
+  if ($('alertRulesEditor').disabled) {
+    $('alertRulesEditor').value = JSON.stringify(alertRules, null, 2);
+    $('alertRulesEditor').disabled = false;
+    $('alertRulesSave').disabled = false;
+  }
+  $('alSave').disabled = false;
   $('alWebhook').value = cfg.webhook_url || '';
   $('alNtfy').value = cfg.ntfy_url || '';
   $('alPoToken').value = cfg.pushover_token || '';
@@ -923,20 +1045,21 @@ async function loadChannels() {
   $('alSmtpFrom').value = cfg.smtp_from || '';
   $('alSmtpTo').value = cfg.smtp_to || '';
   const chans = [
-    ['ntfy', cfg.ntfy_url, cfg.ntfy_url],
-    ['Telegram', cfg.telegram_chat, cfg.telegram_token && cfg.telegram_chat],
-    ['Webhook', cfg.webhook_url, cfg.webhook_url],
-    ['Pushover', cfg.pushover_user, cfg.pushover_token && cfg.pushover_user],
-    ['Email', cfg.smtp_to, cfg.smtp_host && cfg.smtp_from && cfg.smtp_to],
+    ['ntfy', cfg.ntfy_url],
+    ['Telegram', cfg.telegram_token && cfg.telegram_chat],
+    ['Webhook', cfg.webhook_url],
+    ['Pushover', cfg.pushover_token && cfg.pushover_user],
+    ['Email', cfg.smtp_host && cfg.smtp_from && cfg.smtp_to],
   ];
-  el.innerHTML = chans.map(([label, target, on]) => `
-    <div style="display:flex;align-items:center;gap:8px">
-      <span class="dot dot-sm ${on ? 'dot-ok' : 'dot-idle'}"></span>
-      <span style="font-weight:500">${label}</span>
-      <span style="color:var(--dim);font-size:11px" class="mono">${on ? esc(String(target).slice(0, 34)) : 'not configured'}</span>
-      ${on ? `<button class="btn btn-ghost" style="margin-left:auto;font-size:11px" data-test="${label}">Test</button>` : ''}
-    </div>`).join('');
-  el.querySelectorAll('[data-test]').forEach(b => b.onclick = async () => {
+  el.innerHTML = chans.map(([label, on]) => `
+    <div class="channel-row">
+      <span class="dot ${on ? 'dot-ok' : 'dot-idle'}" aria-hidden="true"></span>
+      <strong>${label}</strong>
+      <span class="muted">${on ? 'Configured' : 'Not configured'}</span>
+    </div>`).join('') + (chans.some(([, on]) => on)
+      ? '<button class="btn btn-secondary" id="testChannels">Test all channels</button>' : '');
+  const testButton = $('testChannels');
+  if (testButton) testButton.onclick = async () => {
     $('chResult').textContent = 'sending test to all configured channels…';
     try {
       const res = await api('alerts/test', { method: 'POST' });
@@ -944,7 +1067,7 @@ async function loadChannels() {
         ? Object.entries(res).map(([k, v]) => `${k}: ${v}`).join(' · ')
         : 'no channels configured';
     } catch (e) { $('chResult').textContent = 'test failed'; }
-  });
+  };
 }
 
 async function loadCoredumps() {
@@ -975,17 +1098,16 @@ async function loadSrvLog() {
 function settingChips(settings) {
   const chips = [];
   const s = settings || {};
-  if (s.mqtt_uri) chips.push('MQTT → ' + String(s.mqtt_uri).replace(/^mqtt:\/\//, '').replace(/:1883$/, ''));
+  if (s.mqtt_uri) chips.push('MQTT configured');
   if (s.upload_mode !== undefined) chips.push('upload: ' + (['realtime', 'batched', 'auto'][s.upload_mode] || s.upload_mode));
   if (s.nut_enabled !== undefined) chips.push('NUT: ' + (s.nut_enabled ? 'on' : 'off'));
   if (s.hid_poll_ms) chips.push('poll: ' + s.hid_poll_ms + ' ms');
   if (s.batch_interval_s) chips.push('batch: ' + s.batch_interval_s + ' s');
   if (s.spill_to_flash) chips.push('spill to flash: on');
   if (s.wifi_tx_dbm !== undefined) chips.push('TX: ' + (s.wifi_tx_dbm === 0 ? 'auto' : s.wifi_tx_dbm + ' dBm'));
-  for (const k of Object.keys(s)) {
-    if (!['mqtt_uri', 'upload_mode', 'nut_enabled', 'hid_poll_ms', 'batch_interval_s', 'spill_to_flash', 'wifi_tx_dbm'].includes(k))
-      chips.push(k + ': ' + JSON.stringify(s[k]));
-  }
+  const extra = Object.keys(s).filter(key =>
+    !['mqtt_uri', 'upload_mode', 'nut_enabled', 'hid_poll_ms', 'batch_interval_s', 'spill_to_flash', 'wifi_tx_dbm'].includes(key)).length;
+  if (extra) chips.push(`${extra} additional setting${extra === 1 ? '' : 's'}`);
   return chips;
 }
 
@@ -994,26 +1116,24 @@ let profEditing = null; // profile name being edited (null = closed)
 async function renderProfiles() {
   const c = $('content');
   c.innerHTML = `
-  <div style="display:flex;align-items:baseline;gap:14px;margin-bottom:6px">
-    <h1 class="page-title">Profiles</h1>
-    <button class="btn btn-primary" style="margin-left:auto" id="profNew">+ New profile</button>
-  </div>
-  <div style="font-size:12px;color:var(--text-2);line-height:1.6;max-width:720px;margin-bottom:16px">
-    A profile is a settings template shared by a group of devices. Change it once and every
-    assigned device applies it on its next check-in — normally within 15 seconds. A device can still
-    override any single setting on its own page; overrides always win.</div>
-  <div style="display:flex;gap:14px;align-items:center;background:var(--surface);border-radius:8px;padding:10px 16px;margin-bottom:16px;font-size:11.5px;color:var(--text-2);flex-wrap:wrap">
-    <span style="font-size:10px;letter-spacing:.08em;color:var(--dim);flex:none">HOW SETTINGS RESOLVE</span>
-    <span class="pill-neutral" style="font-size:11.5px;padding:3px 10px">Profile defaults</span><span style="color:var(--faint)">→</span>
-    <span class="pill-neutral" style="font-size:11.5px;padding:3px 10px">Per-device overrides</span><span style="color:var(--faint)">→</span>
-    <span style="padding:3px 10px;border-radius:6px;border:1px solid var(--accent);color:var(--accent-light)">What the device runs</span>
-    <span style="margin-left:auto;color:var(--faint)">shown as "effective config" on each device page</span>
-  </div>
-  <div class="grid-3" id="profCards" style="margin-bottom:14px"></div>
+  <header class="ops-header">
+    <div class="section-head"><h1 class="page-title">Profiles</h1>
+      <button class="btn btn-primary" id="profNew" aria-expanded="false" aria-controls="profCreate">New profile</button>
+    </div>
+    <p class="muted">Share settings across monitors. Per-device overrides take priority.</p>
+  </header>
+  <form class="card profile-create" id="profCreate" hidden>
+    <div class="section-head"><h2 class="card-title">Create a profile</h2><button type="button" class="btn btn-secondary" id="profCancel">Cancel</button></div>
+    <label for="profName">Profile name</label>
+    <input class="input" id="profName" required>
+    <p class="hint" id="profCopyHelp"></p>
+    <button class="btn btn-primary" type="submit">Create profile</button>
+  </form>
+  <div id="profCards" class="profile-grid"><p class="hint">Loading profiles…</p></div>
   <div id="profEditor"></div>`;
 
   const cardsContainer = $('profCards');
-  const profs = await api('profiles').catch(() => []);
+  const profs = await api('profiles').catch(() => null);
   await loadDevices();
   if ($('profCards') !== cardsContainer) return;
   const byProfile = n => state.devices.filter(d => d.profile === n);
@@ -1032,24 +1152,41 @@ async function renderProfiles() {
         ${settingChips(p.settings).map(ch => `<span class="pill-neutral">${esc(ch)}</span>`).join('') || '<span class="hint">no settings yet</span>'}
       </div></div>`;
   });
-  cards.push(`<div class="card" style="margin:0;border:1px dashed rgba(233,233,237,.15);display:grid;place-items:center;min-height:110px;cursor:pointer;background:var(--surface)" id="profNewCard">
-    <div style="text-align:center;color:var(--dim);font-size:12px">+ New profile<br>
-      <span style="font-size:10.5px;color:var(--faint)">start from a copy of "${esc(profs?.[0]?.name || 'default')}"</span></div></div>`);
-  $('profCards').innerHTML = cards.join('');
-
-  const openEditor = (nm) => { profEditing = nm; renderProfiles(); };
-  document.querySelectorAll('[data-edit]').forEach(b => b.onclick = () =>
-    openEditor(profEditing === b.dataset.edit ? null : b.dataset.edit));
-  const newProfile = () => {
-    const nm = prompt('New profile name:', 'default');
-    if (!nm) return;
-    const base = profs.find(p => p.name === (profs[0]?.name)) || { settings: {} };
-    api('profiles', { method: 'POST', body: JSON.stringify({ name: nm, settings: { ...base.settings } }) })
-      .then(() => { profEditing = nm; renderProfiles(); })
-      .catch(() => toast('Create failed'));
+  cardsContainer.innerHTML = cards.join('') || `<div class="card"><p class="hint">${profs ? 'No profiles yet.' : 'Profiles are unavailable.'}</p></div>`;
+  const create = $('profCreate');
+  const nameInput = $('profName');
+  const profileButton = $('profNew');
+  const base = profs?.[0];
+  $('profCopyHelp').textContent = base ? `This profile starts with settings from ${base.name}.` : 'Set the profile options after creating it.';
+  function toggleCreate(open) {
+    create.hidden = !open;
+    profileButton.setAttribute('aria-expanded', open);
+    if (open) nameInput.focus();
+    else profileButton.focus();
+  }
+  profileButton.disabled = !profs;
+  profileButton.onclick = () => toggleCreate(create.hidden);
+  $('profCancel').onclick = () => toggleCreate(false);
+  create.onsubmit = async event => {
+    event.preventDefault();
+    const profile = nameInput.value.trim();
+    if (!profile || profs.some(item => item.name === profile)) return toast('Enter a new profile name.');
+    const button = create.querySelector('[type=submit]');
+    button.disabled = true;
+    try {
+      await api('profiles', { method:'POST', body:JSON.stringify({name:profile, settings:{...base?.settings}}) });
+      if (!create.isConnected) return;
+      profEditing = profile;
+      renderProfiles();
+    } catch (e) {
+      toast('Could not create the profile: ' + e.message);
+      button.disabled = false;
+    }
   };
-  $('profNew').onclick = newProfile;
-  $('profNewCard').onclick = newProfile;
+  document.querySelectorAll('[data-edit]').forEach(button => button.onclick = () => {
+    profEditing = profEditing === button.dataset.edit ? null : button.dataset.edit;
+    renderProfiles();
+  });
 
   // editor
   const ed = $('profEditor');
@@ -1061,8 +1198,7 @@ async function renderProfiles() {
   ed.innerHTML = `<div class="card">
     <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:12px">
       <span class="card-title">Editing "${esc(p.name)}"</span>
-      <span class="hint">plain settings — no JSON needed</span>
-      <a href="#" style="margin-left:auto;font-size:11px" id="profAdv">Advanced: edit as JSON</a></div>
+        <a href="#" style="margin-left:auto;font-size:11px" id="profAdv">Advanced: edit as JSON</a></div>
     <div class="grid-4" style="gap:10px">
       <div class="field"><label>MQTT broker</label><input class="input" id="peMqtt" value="${esc(s.mqtt_uri || '')}" placeholder="mqtt://10.0.0.5:1883"></div>
       <div class="field"><label>Upload mode</label>
@@ -1132,52 +1268,68 @@ async function renderProfiles() {
 async function renderFirmware() {
   const c = $('content');
   c.innerHTML = `
-  <div class="page-head" style="margin-bottom:16px">
+  <header class="ops-header">
     <h1 class="page-title">Firmware</h1>
-    <span class="page-sub" id="fwSub"></span>
-  </div>
-  <div style="display:grid;grid-template-columns:1fr 1.3fr;gap:12px" id="fwGrid">
-    <div class="card" style="margin:0">
-      <div class="card-title" style="margin-bottom:10px">Versions</div>
-      <div id="fwList" style="font-size:12.5px"><span class="hint">Loading…</span></div>
-      <div class="field" style="margin-top:12px">
-        <label>Upload ups_monitor.bin · bootloader · partition-table · ota-data · merged.bin</label>
-        <div style="display:flex;gap:8px;flex-wrap:wrap">
-          <input class="input" id="fwVersion" placeholder="version, e.g. 0.2.0" style="flex:1;min-width:120px">
-          <select class="input" id="fwFileName" style="flex:1;min-width:150px">
-            <option value="ups_monitor.bin">ups_monitor.bin (OTA app)</option>
-            <option value="bootloader.bin">bootloader.bin</option>
-            <option value="partition-table.bin">partition-table.bin</option>
-            <option value="ota_data_initial.bin">ota_data_initial.bin</option>
-            <option value="merged.bin">merged.bin (full factory image)</option>
+    <p class="muted" id="fwSub">Loading rollout status…</p>
+  </header>
+  <div class="events-grid" id="fwGrid">
+    <section class="card">
+      <h2 class="card-title" id="roTitle">Rollout</h2>
+      <div id="roBody" class="rollout-summary"></div>
+      <div class="rollout-form">
+        <label for="rolloutSel">Firmware version</label>
+        <select class="input" id="rolloutSel"></select>
+        <fieldset class="canary-picker" aria-describedby="canaryHelp">
+          <legend>Canary monitors</legend>
+          <p class="hint" id="canaryHelp">Choose monitors to update before promoting to the fleet.</p>
+          <div id="rolloutCanaries"></div>
+        </fieldset>
+        <div class="chip-row">
+          <button class="btn btn-primary" id="rolloutSet" disabled>Start canary rollout</button>
+          <button class="btn btn-secondary" id="rolloutPromote" disabled>Promote to fleet</button>
+        </div>
+      </div>
+    </section>
+    <div class="panel-stack">
+      <section class="card">
+        <h2 class="card-title">Firmware library</h2>
+        <div id="fwList" class="version-list"><p class="hint">Loading versions…</p></div>
+        <details class="version-history" id="fwHistory" hidden>
+          <summary>Older versions</summary>
+          <div id="fwOlder" class="version-list"></div>
+        </details>
+      </section>
+      <details class="card disclosure">
+        <summary>Upload firmware</summary>
+        <div class="firmware-upload">
+          <label for="fwVersion">Version</label>
+          <input class="input" id="fwVersion" placeholder="0.4.2">
+          <label for="fwFileName">Image type</label>
+          <select class="input" id="fwFileName">
+            <option value="ups_monitor.bin">OTA application</option>
+            <option value="bootloader.bin">Bootloader</option>
+            <option value="partition-table.bin">Partition table</option>
+            <option value="ota_data_initial.bin">Initial OTA data</option>
+            <option value="merged.bin">Full factory image</option>
           </select>
           <input id="fwFile" type="file" accept=".bin" class="hidden">
-          <button class="btn btn-secondary" id="fwChoose" style="flex:none">Choose file</button>
-          <button class="btn btn-primary" id="fwUpload" style="flex:none">Upload</button>
+          <div class="chip-row">
+            <button class="btn btn-secondary" id="fwChoose">Choose binary</button>
+            <button class="btn btn-primary" id="fwUpload">Upload</button>
+          </div>
+          <p class="hint" id="fwChosen" role="status"></p>
         </div>
-        <div class="hint" id="fwChosen" style="margin-top:4px"></div>
-      </div>
-    </div>
-    <div class="card" style="margin:0">
-      <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:12px">
-        <span class="card-title" id="roTitle">Rollout</span>
-        <span class="hint" style="margin-left:auto">devices update on next check-in</span></div>
-      <div id="roBody"></div>
-      <div style="display:flex;align-items:center;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(233,233,237,.07);flex-wrap:wrap">
-        <span style="font-size:11px;color:var(--text-2);flex:1;min-width:220px">Rollback: a device that fails to boot the new
-          image reverts to its previous partition automatically and reports its running version here.</span>
-        <select class="input" id="rolloutSel" style="width:auto;flex:none"></select>
-        <label>Canary devices<select class="input" id="rolloutCanaries" multiple size="3" aria-describedby="canaryHelp"></select><span class="hint-faint" id="canaryHelp">Choose one or more recently online devices.</span></label>
-        <button class="btn btn-secondary" id="rolloutSet" style="flex:none">Start canary rollout</button>
-        <button class="btn btn-primary" id="rolloutPromote" style="flex:none" disabled>Promote to fleet</button>
-      </div>
+      </details>
     </div>
   </div>`;
-  if (matchMedia('(max-width: 720px)').matches) $('fwGrid').style.gridTemplateColumns = '1fr';
 
+  const page = $('fwGrid');
   let rolloutDirty = false;
-  $('rolloutSel').onchange = () => { rolloutDirty = true; };
-  $('rolloutCanaries').onchange = () => { rolloutDirty = true; };
+  const canaries = () => [...$('rolloutCanaries').querySelectorAll('input:checked')].map(input => input.value);
+  const updateStart = () => { $('rolloutSet').disabled = !$('rolloutSel').value || !canaries().length; };
+  const onSelection = () => { rolloutDirty = true; updateStart(); };
+  $('rolloutSel').onchange = onSelection;
+  $('rolloutCanaries').onchange = onSelection;
 
   $('fwChoose').onclick = () => $('fwFile').click();
   $('fwFile').onchange = () => {
@@ -1197,8 +1349,8 @@ async function renderFirmware() {
   };
   $('rolloutSet').onclick = async () => {
     try {
-      const canaries = [...$('rolloutCanaries').selectedOptions].map(x => x.value);
-      await api('rollout', { method: 'POST', body: JSON.stringify({ version: $('rolloutSel').value, canaries }) });
+      const selection = canaries();
+      await api('rollout', { method: 'POST', body: JSON.stringify({ version: $('rolloutSel').value, canaries: selection }) });
       toast('Rollout saved — monitor canary health before promotion');
       rolloutDirty = false;
       loadFw();
@@ -1210,34 +1362,48 @@ async function renderFirmware() {
   async function loadFw() {
     await loadDevices();
     const resp = await api('firmware').catch(() => null);
-    if (!resp || !$('fwList')) return;
+    if (!page.isConnected) return;
+    if (!resp) {
+      $('fwSub').textContent = 'Could not load firmware. Retrying…';
+      return;
+    }
     const fws = resp.firmware || [];
     const rollout = await api('rollout').catch(() => ({version:resp.rollout || '',phase:'unknown'}));
-    if (!$('fwList')) return;
+    if (!page.isConnected) return;
     const target = rollout.version || '';
     $('rolloutPromote').disabled = rollout.phase !== 'canary';
     const selectedVersion = rolloutDirty ? $('rolloutSel').value : (rollout.version || '');
     const selectedCanaries = new Set(rolloutDirty
-      ? [...$('rolloutCanaries').selectedOptions].map(x => x.value)
+      ? canaries()
       : (rollout.canaries || []));
-    $('fwSub').textContent = target ? `${target} · ${rollout.phase}${rollout.reason ? ' · '+rollout.reason : ''}` : 'no rollout target set';
+    $('fwSub').textContent = 'Manage images and stage updates before sending them to the fleet.';
     const countOn = v => state.devices.filter(d => d.fw === v).length;
-    $('fwList').innerHTML = fws.map((f, i) => `
-      <div style="display:flex;align-items:center;gap:10px;padding:8px 0;${i < fws.length - 1 ? 'border-bottom:1px solid var(--line-soft)' : ''}">
-        <span class="mono" style="font-weight:600">${esc(f.version)}</span>
-        ${f.rollout ? '<span class="tag tag-accent">ROLLOUT TARGET</span>' : ''}
-        <span style="margin-left:auto;color:var(--dim);font-size:11px">${r1(f.size / 1048576)} MB${countOn(f.version) ? ` · ${countOn(f.version)} device${countOn(f.version) === 1 ? '' : 's'}` : ''}</span>
-      </div>`).join('') || '<span class="hint">No firmware uploaded yet.</span>';
-    $('rolloutSel').innerHTML = '<option value="">— none —</option>' +
-      fws.map(f => `<option value="${esc(f.version)}">${esc(f.version)}</option>`).join('');
-    if ([...$('rolloutSel').options].some(x => x.value === selectedVersion)) $('rolloutSel').value = selectedVersion;
-    $('rolloutCanaries').innerHTML = state.devices.map(d =>
-      `<option value="${esc(d.id)}"${selectedCanaries.has(d.id) ? ' selected' : ''}>${esc(name(d))} — ${d.online ? 'online' : 'offline'} · ${esc(d.fw || 'unknown')}</option>`).join('');
+    const versionLine = f => `<div class="version-row">
+      <strong>${esc(f.version)}</strong>
+      ${f.rollout ? '<span class="tag tag-accent">Rollout target</span>' : ''}
+      <span class="hint">${r1(f.size / 1048576)} MB${countOn(f.version) ? ` · ${countOn(f.version)} monitors` : ''}</span>
+    </div>`;
+    $('fwList').innerHTML = fws.slice(0, 4).map(versionLine).join('') || '<p class="hint">No firmware uploaded yet.</p>';
+    $('fwHistory').hidden = fws.length <= 4;
+    $('fwOlder').innerHTML = fws.slice(4).map(versionLine).join('');
+    const versionSelect = $('rolloutSel');
+    if (document.activeElement !== versionSelect) {
+      versionSelect.innerHTML = '<option value="">Choose a version</option>' +
+        fws.map(f => `<option value="${esc(f.version)}">${esc(f.version)}</option>`).join('');
+      if ([...versionSelect.options].some(option => option.value === selectedVersion)) versionSelect.value = selectedVersion;
+    }
+    const picker = $('rolloutCanaries');
+    if (!picker.contains(document.activeElement)) picker.innerHTML = state.devices.map(d =>
+      `<label class="canary-option"><input type="checkbox" value="${esc(d.id)}"${selectedCanaries.has(d.id) ? ' checked' : ''}>
+        <span>${esc(name(d))}<span class="hint">${d.online ? 'Online' : 'Offline'} · ${esc(d.fw || 'unknown version')}</span></span>
+      </label>`).join('') || '<p class="hint">No monitors available.</p>';
+    updateStart();
 
     // rollout progress
     const body = $('roBody');
     if (!target) {
-      body.innerHTML = '<div class="hint">Set a rollout target below — eligible devices receive it on their next check-in (normally ≤15 s).</div>';
+      $('roTitle').textContent = 'Rollout';
+      body.innerHTML = '<p class="hint">No active rollout. Select a version and at least one canary monitor to start.</p>';
       return;
     }
     const eligible = state.devices.filter(d => !d.target_fw && (rollout.phase !== 'canary' || (rollout.canaries || []).includes(d.id)));
@@ -1246,19 +1412,20 @@ async function renderFirmware() {
     const done = eligible.filter(d => d.fw === target && (rollout.phase !== 'canary' || d.health?.ota_state === 'valid'));
     const updating = eligible.filter(d => d.online && !done.includes(d));
     const pct = eligible.length ? Math.round(done.length / eligible.length * 100) : 0;
-    $('roTitle').textContent = `Rollout — ${target} · ${rollout.phase}`;
+    $('roTitle').textContent = `Rollout · ${target}`;
     const notes = [
       ...pinned.map(d => `${esc(name(d))} pinned to ${esc(d.target_fw)} (skipped)`),
       ...offline.map(d => `${esc(name(d))} offline (will update on return)`),
     ].join(' · ');
     body.innerHTML = `
       <div style="display:flex;font-size:12px;margin-bottom:5px">
-        <span style="font-weight:500">Fleet</span>
+        <span style="font-weight:500">${rollout.phase === 'canary' ? 'Canary monitors' : rollout.phase === 'halted' ? 'Rollout halted' : 'Fleet monitors'}</span>
         <span style="margin-left:auto;color:${done.length === eligible.length ? 'var(--ok)' : 'var(--accent-light)'}">
           ${done.length === eligible.length ? `done · ${done.length}/${eligible.length}` : `updating · ${done.length}/${eligible.length}`}</span></div>
       <div class="progress"><div class="${done.length === eligible.length ? 'fill-ok' : ''}" style="width:${pct}%"></div></div>
       ${updating.length ? `<div class="hint-faint" style="margin-top:3px">waiting on ${updating.map(d => esc(name(d))).join(', ')}</div>` : ''}
-      ${notes ? `<div class="hint-faint" style="margin-top:3px">${notes}</div>` : ''}`;
+      ${notes ? `<p class="hint">${notes}</p>` : ''}
+      ${rollout.reason ? `<p class="hint">${esc(rollout.reason)}</p>` : ''}`;
   }
   loadFw();
   every(10000, loadFw);
@@ -1269,102 +1436,84 @@ async function renderFirmware() {
    ================================================================ */
 
 async function renderAdd() {
-  const c = $('content');
-  c.innerHTML = `
-  <div style="display:flex;gap:0">
-  <div style="flex:1;min-width:0;max-width:820px">
-    <h1 class="page-title" style="margin-bottom:4px">Add a device</h1>
-    <div style="font-size:12px;color:var(--text-2);margin-bottom:20px">Plug in a blank ESP32-S3 — the flasher
-      installs the firmware, joins your WiFi and pairs it with this server. About 2 minutes, no typing on the board.</div>
-    <div style="display:flex;flex-direction:column;gap:12px">
-      <div class="card" style="margin:0;display:flex;gap:14px;align-items:flex-start">
-        <div class="step-num">1</div>
-        <div style="flex:1"><div style="font-size:13.5px;font-weight:600;margin-bottom:3px">Plug the board into this computer</div>
-          <div style="font-size:12px;color:var(--text-2);line-height:1.55">Use the board's
-            <b style="color:var(--chip-text);font-weight:500">UART</b> USB port and a data cable.
-            Any ESP32-S3 with PSRAM works — e.g. DevKitC-1 N8R8.</div></div>
+  const usbBlocked = !window.isSecureContext
+    ? 'USB setup requires HTTPS or localhost. This address is using HTTP.'
+    : !navigator.serial ? 'USB setup requires a desktop browser with Web Serial, such as Chrome or Edge.' : '';
+  $('content').innerHTML = `
+    <header class="ops-header">
+      <h1 class="page-title">Add a device</h1>
+      <p class="muted">Install UPS Lantern on an ESP32-S3 with PSRAM and pair it with this fleet.</p>
+    </header>
+    <div class="events-grid">
+      <section class="card">
+        <h2 class="card-title">USB setup</h2>
+        <ol class="setup-steps">
+          <li><strong>Connect the board</strong><p>Plug the UART USB port into this computer using a data cable.</p></li>
+          <li><strong>Install and pair</strong><p>Install the firmware, then provision Wi-Fi and pair the board from the USB setup page.</p></li>
+          <li><strong>Connect to the UPS</strong><p>Move the cable to the board’s native USB port and connect it to the UPS. Look for the new monitor in Fleet.</p></li>
+        </ol>
+        <p class="hint" id="addFwVer" role="status">Checking available firmware…</p>
+        ${usbBlocked ? `<p class="setup-notice">${usbBlocked}</p>` : ''}
+        <a class="btn ${usbBlocked ? 'btn-secondary' : 'btn-primary'}" href="/flash/">${usbBlocked ? 'View USB setup' : 'Open USB installer'}</a>
+      </section>
+      <div class="panel-stack">
+        <details class="card disclosure" id="wifiCard" ${state.openWifi ? 'open' : ''}>
+          <summary>Saved Wi-Fi networks <span class="hint" id="wifiCount"></span></summary>
+          <p class="hint">Save a 2.4 GHz network to send to the board during USB provisioning.</p>
+          <div id="wifiRows"></div>
+          <div class="action-row">
+            <button class="btn btn-secondary" id="wifiAdd" disabled>Add network</button>
+            <button class="btn btn-primary" id="wifiSave" disabled>Save networks</button>
+          </div>
+        </details>
+        <details class="card disclosure" id="manualCard">
+          <summary>Pair an already flashed device</summary>
+          <p>Open the device’s web interface and select <strong>Settings → Fleet server</strong>. Enter the server URL and join token.</p>
+          <label for="pairServerURL">Server URL</label>
+          <input class="input" id="pairServerURL" readonly value="${esc(location.origin)}">
+          <div class="field-label" id="joinTokenLabel">Join token</div>
+          <div class="well pair-token" id="joinToken" role="status" aria-labelledby="joinTokenLabel">Open this section to load the join token.</div>
+        </details>
       </div>
-      <div class="card outline-accent" style="margin:0;display:flex;gap:14px;align-items:flex-start">
-        <div class="step-num">2</div>
-        <div style="flex:1"><div style="font-size:13.5px;font-weight:600;margin-bottom:3px">Install</div>
-          <div style="font-size:12px;color:var(--text-2);line-height:1.55;margin-bottom:10px">One click flashes firmware
-            <b style="color:var(--chip-text);font-weight:500" id="addFwVer">…</b>, provisions WiFi from your saved
-            networks and pairs with this server using the join token — all over the cable, automatically.</div>
-          <a class="btn btn-primary" style="font-size:13px;padding:7px 18px" href="/flash/">Install &amp; pair</a>
-          <div style="display:flex;gap:14px;margin-top:12px;font-size:11px;color:var(--dim);flex-wrap:wrap">
-            <span>WiFi: <b style="color:var(--chip-text);font-weight:500" id="addWifi">…</b>
-              <a href="#" id="addWifiChange">change</a></span>
-            <span>Join token: <b style="color:var(--chip-text);font-weight:500">applied automatically</b></span>
-          </div></div>
-      </div>
-      <div class="card" style="margin:0;display:flex;gap:14px;align-items:flex-start;opacity:.6">
-        <div class="step-num dim">3</div>
-        <div style="flex:1"><div style="font-size:13.5px;font-weight:600;margin-bottom:3px">Move it to the UPS</div>
-          <div style="font-size:12px;color:var(--text-2);line-height:1.55">Unplug from this computer, connect to the
-            UPS's USB port. It appears in Fleet and Home Assistant within a minute — named after the UPS model it finds.</div></div>
-      </div>
-    </div>
-    <div style="display:flex;gap:20px;margin-top:18px;font-size:11.5px;flex-wrap:wrap">
-      <span style="color:var(--dim)">Requires Chrome or Edge (WebSerial)</span>
-      <a href="#" id="wifiToggle" style="margin-left:auto">Saved WiFi networks (<span id="wifiCount">0</span>)</a>
-      <a href="#" id="manualToggle">Pair an already-flashed device instead</a>
-    </div>
-    <div class="card hidden" id="wifiCard" style="margin-top:12px">
-      <div class="card-title" style="margin-bottom:4px">Saved WiFi networks</div>
-      <div style="font-size:11px;color:var(--dim);margin-bottom:10px">The flasher provisions new boards with these
-        automatically — no retyping per install. The first network that works is used.
-        <b>Must be 2.4 GHz</b> — ESP32 radios cannot see 5/6 GHz-only SSIDs.</div>
-      <div id="wifiRows" style="display:flex;flex-direction:column;gap:8px"></div>
-      <div style="display:flex;gap:8px;margin-top:10px">
-        <button class="btn btn-ghost" id="wifiAdd">+ Add network</button>
-        <button class="btn btn-primary" id="wifiSave">Save networks</button>
-      </div>
-    </div>
-    <div class="card hidden" id="manualCard" style="margin-top:12px">
-      <div class="card-title" style="margin-bottom:4px">Manual pairing</div>
-      <div style="font-size:12px;color:var(--text-2);line-height:1.6">On an already-flashed device, open its web UI →
-        Settings → Fleet server, set the server URL to <code>${esc(location.origin)}</code> and paste the join token:
-        <div class="well" style="margin-top:8px;user-select:all" id="joinToken">…</div></div>
-    </div>
-  </div>
-  <div class="desktop-only" style="flex:none;width:246px;padding-left:26px">
-    <div class="card" style="margin:0">
-      <div style="font-size:11.5px;font-weight:600;margin-bottom:8px">Why it's this easy</div>
-      <div style="font-size:11px;color:var(--text-2);line-height:1.65">The flasher speaks Improv over the serial
-        cable — WiFi and the pairing token go in during the flash, so the board never needs its own setup portal.</div>
-      <div style="font-size:11px;color:var(--dim);line-height:1.65;margin-top:10px" id="lastAdded"></div>
-    </div>
-  </div>
-  </div>`;
-
-  $('wifiToggle').onclick = e => { e.preventDefault(); $('wifiCard').classList.toggle('hidden'); };
-  $('addWifiChange').onclick = e => { e.preventDefault(); $('wifiCard').classList.remove('hidden'); };
-  $('manualToggle').onclick = e => { e.preventDefault(); $('manualCard').classList.toggle('hidden'); };
+    </div>`;
 
   const generation = pageGeneration;
-  api('join-token').then(t => { if (generation === pageGeneration) $('joinToken').textContent = t.join_token; }).catch(() => {});
-  fetch('/flash/manifest.json').then(r => r.ok ? r.json() : null)
-    .then(m => { if (generation === pageGeneration) $('addFwVer').textContent = m ? m.version : 'not uploaded yet'; })
-    .catch(() => { if (generation === pageGeneration) $('addFwVer').textContent = '–'; });
-  await loadDevices();
-  if (generation !== pageGeneration) return;
-  const last = [...state.devices].sort((a, b) => new Date(b.created_at) - new Date(a.created_at))[0];
-  $('lastAdded').innerHTML = last
-    ? `Last added: <b style="color:var(--chip-text);font-weight:500">${esc(name(last))}</b> · ${agoPhrase(last.created_at)}`
-    : 'No devices added yet — this will be your first.';
+  const manual = $('manualCard');
+  manual.ontoggle = async () => {
+    if (!manual.open) return;
+    const token = $('joinToken');
+    token.textContent = 'Loading…';
+    try {
+      const info = await api('join-token');
+      if (manual.open && manual.isConnected) token.textContent = info.join_token;
+    } catch (e) {
+      if (manual.open && manual.isConnected) token.textContent = 'Could not load the join token.';
+    }
+  };
+  fetch('/flash/manifest.json').then(response => response.ok ? response.json() : null)
+    .then(manifest => {
+      if (generation === pageGeneration) $('addFwVer').textContent = manifest
+        ? `Firmware for new monitors: ${manifest.version}` : 'No installable firmware found.';
+    })
+    .catch(() => { if (generation === pageGeneration) $('addFwVer').textContent = 'Firmware availability is unknown.'; });
 
-  let nets = await api('wifi').catch(() => []);
+  let nets;
+  try { nets = await api('wifi'); } catch (e) {
+    if (generation === pageGeneration) $('wifiRows').textContent = 'Could not load saved networks.';
+    return;
+  }
   if (generation !== pageGeneration) return;
-  if (!nets.length) nets = [{ ssid: '', password: '' }];
+  $('wifiAdd').disabled = false;
+  $('wifiSave').disabled = false;
+  if (!nets?.length) nets = [{ ssid: '', password: '' }];
   const paintWifi = () => {
-    $('wifiCount').textContent = nets.filter(n => n.ssid).length;
-    $('addWifi').textContent = nets.find(n => n.ssid)?.ssid
-      ? nets.filter(n => n.ssid).map(n => n.ssid).join(', ') + ' (saved, 2.4 GHz)' : 'none saved yet';
+    const count = nets.filter(n => n.ssid).length;
+    $('wifiCount').textContent = `· ${count} saved`;
     $('wifiRows').innerHTML = nets.map((n, i) => `
-      <div style="display:flex;gap:8px">
-        <input class="input wifiSsid" data-i="${i}" value="${esc(n.ssid)}" placeholder="MyNetwork">
-        <input class="input wifiPass" data-i="${i}" type="password" value="${esc(n.password)}" placeholder="password">
-        <button class="btn btn-ghost" data-del="${i}" style="flex:none">✕</button>
+      <div class="wifi-entry">
+        <label>Network name<input class="input wifiSsid" data-i="${i}" value="${esc(n.ssid)}" autocomplete="off"></label>
+        <label>Password<input class="input wifiPass" data-i="${i}" type="password" value="${esc(n.password)}" autocomplete="new-password"></label>
+        <button class="btn btn-secondary" data-del="${i}" aria-label="Remove network ${i + 1}">Remove</button>
       </div>`).join('');
     $('wifiRows').querySelectorAll('[data-del]').forEach(b => b.onclick = () => {
       readWifi(); nets.splice(+b.dataset.del, 1);
@@ -1409,10 +1558,10 @@ const FIELD_CAT = f =>
 async function renderLive() {
   const c = $('content');
   c.innerHTML = `
-  <div class="page-head" style="margin-bottom:14px">
-    <h1 class="page-title">Live</h1>
-    <span style="display:flex;align-items:center;gap:6px;font-size:11px;color:var(--ok)" id="liveStatus">
-      <span class="dot dot-sm dot-ok"></span>connecting…</span>
+  <div class="page-head live-header">
+    <div><h1 class="page-title">Live</h1>
+      <p class="stream-status" id="liveStatus"><span class="dot dot-sm dot-warn"></span>Connecting…</p>
+    </div>
     <div class="stream-controls">
       <input class="input" id="liveFilterText" aria-label="Filter by device or metric" placeholder="Device or metric">
       <button class="btn btn-secondary" id="livePause">Pause</button>
@@ -1421,15 +1570,14 @@ async function renderLive() {
   <div class="ticker-row" id="liveTicker"></div>
   <div class="card">
     <div style="display:flex;align-items:baseline;gap:10px;margin-bottom:10px;flex-wrap:wrap">
-      <span class="card-title">Change stream</span>
-      <span class="hint">µs timestamps · newest first · state changes highlighted</span>
+      <h2 class="card-title">Change stream</h2>
       <div class="chip-row" style="margin-left:auto" id="liveChips">
         ${['all', 'power', 'battery', 'state'].map(f =>
           `<button class="chip chip-sm${liveState.filter === f ? ' active' : ''}" data-f="${f}">${f[0].toUpperCase() + f.slice(1)}</button>`).join('')}
       </div>
     </div>
     <div class="mono" id="liveRows" style="font-size:11px;line-height:2.05;color:var(--text-2)">
-      <span class="hint">Waiting for changes… (devices upload in realtime mode as values change)</span>
+      <span class="hint">Waiting for incoming changes from your monitors.</span>
     </div>
   </div>`;
 
@@ -1519,6 +1667,8 @@ function paintStatus() {
   const n = state.devices.filter(d => d.online).length;
   if (liveState.paused) {
     el.innerHTML = `<span class="dot dot-sm dot-idle"></span><span style="color:var(--text-2)">paused${liveState.buffered.length ? ` · <span class="pill-neutral">${liveState.buffered.length} new changes</span>` : ''}</span>`;
+  } else if (sse?.readyState === EventSource.CLOSED) {
+    el.innerHTML = '<span class="dot dot-sm dot-bad"></span><span class="bad-text">Stream unavailable</span>';
   } else if (sse?.readyState !== EventSource.OPEN) {
     el.innerHTML = '<span class="dot dot-sm dot-warn"></span><span class="warn-text">Connecting to the stream…</span>';
   } else {
@@ -1593,18 +1743,45 @@ function paintStream() {
 
 /* Fleet reliability workflows. */
 let alertRules = [];
-async function mountReliabilityEvents() {
-  const grid=$('evGrid'); if(!grid)return;
-  const area=document.createElement('div');area.className='reliability-events';area.innerHTML=`
-  <div class="card"><div class="card-title">Outage reports</div><p class="hint">Power-loss incidents combine recorded transitions and telemetry. Gaps limit the confidence of observed extrema.</p><label>Incident<select id="incidentSelect" class="input"></select></label><div id="incidentReport"></div><div id="incidentChart"></div><button id="incidentExport" class="btn btn-secondary" disabled>Export incident report</button></div>
-  <div class="card"><div class="card-title">Notification rules</div><p class="hint">Rules match a device ID (empty means all devices) and event kinds. Delay and deduplication are seconds; maintenance_until is an ISO timestamp. An empty list uses default rules.</p><label>Rules (JSON)<textarea id="alertRulesEditor" class="input" rows="8" spellcheck="false" aria-describedby="ruleExample"></textarea></label><p class="hint" id="ruleExample">Example: [{"device":"","kinds":["device_offline"],"delay_seconds":60,"dedup_seconds":300,"maintenance_until":"","enabled":true}]</p><button id="alertRulesSave" class="btn btn-primary">Save notification rules</button></div>
-  <div class="card"><div class="card-title">Notification delivery history</div><div id="deliveryHistory" class="hint">Loading…</div></div>`;grid.append(area);
-  $('alertRulesEditor').value=JSON.stringify(alertRules,null,2);
-  $('alertRulesSave').onclick=async()=>{try{const rules=JSON.parse($('alertRulesEditor').value);if(!Array.isArray(rules))throw Error();for(const r of rules){if(r.maintenance_until==='')delete r.maintenance_until;}const cfg=await api('alerts');await api('alerts',{method:'POST',body:JSON.stringify({...cfg,rules})});alertRules=rules;toast('Notification rules saved');}catch(e){toast('Could not save rules; check their format');}};
-  async function history(){try{const rows=await api('alerts/history');if(!$('deliveryHistory'))return;$('deliveryHistory').innerHTML=(rows||[]).slice(0,30).map(x=>`<div class="timeline-row"><span>${esc(x.device)} · ${esc(x.kind)}</span><strong>${esc(x.status)}</strong><span>${x.attempts || 0} attempt(s) · ${esc(x.error || Object.entries(x.channels || {}).map(([k,v])=>k+': '+v).join(', '))}</span></div>`).join('')||'No delivery attempts recorded.';}catch(e){if($('deliveryHistory'))$('deliveryHistory').textContent='Delivery history unavailable.';}}
-  history();every(15000,history);
+async function saveAlertRules() {
+  try {
+    const rules = JSON.parse($('alertRulesEditor').value);
+    if (!Array.isArray(rules)) throw new Error('Enter a JSON array.');
+    for (const rule of rules) {
+      if (rule.maintenance_until === '') delete rule.maintenance_until;
+    }
+    const config = await api('alerts');
+    await api('alerts', {method:'POST', body:JSON.stringify({...config, rules})});
+    alertRules = rules;
+    toast('Notification rules saved');
+  } catch (e) { toast('Could not save notification rules: ' + e.message); }
+}
+
+async function loadDeliveryHistory() {
+  const history = $('deliveryHistory');
+  try {
+    const rows = await api('alerts/history');
+    if (!history.isConnected) return;
+    history.innerHTML = (rows || []).slice(0, 30).map(row => `<div class="timeline-row">
+      <span>${esc(row.device)} · ${esc(row.kind.replaceAll('_', ' '))}</span>
+      <strong>${esc(row.status)}</strong>
+      <span>${row.attempts || 0} attempts · ${esc(row.error || Object.entries(row.channels || {}).map(([name, status]) => name + ': ' + status).join(', '))}</span>
+    </div>`).join('') || '<p class="hint">Delivery attempts appear here after an alert is sent.</p>';
+  } catch (e) { history.textContent = 'Delivery history unavailable.'; }
+}
+
+async function mountOutages() {
+  const area = $('outages');
+  area.innerHTML = `
+    <h2 class="card-title">Outage reports</h2>
+    <label for="incidentSelect">Recorded outage</label>
+    <select id="incidentSelect" class="input" disabled><option>Loading outages…</option></select>
+    <div id="incidentReport" class="incident-summary"></div>
+    <div id="incidentChart"></div>
+    <button id="incidentExport" class="btn btn-secondary" disabled>Export report</button>`;
   try{
-    const incidents=(await api('incidents')||[]).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at));if(!$('incidentSelect'))return;
+    const incidents=(await api('incidents')||[]).sort((a,b)=>Date.parse(b.started_at)-Date.parse(a.started_at));if(!area.isConnected)return;
+    $('incidentSelect').disabled = !incidents.length;
     $('incidentSelect').innerHTML=incidents.map((x,i)=>`<option value="${i}">${esc(x.device)} · ${esc(new Date(x.started_at).toLocaleString())}${x.ended_at?'':' · ongoing'}</option>`).join('')||'<option>No outages recorded</option>';
     let selected=null, incidentPlot=null, generation=0;
     async function show(){
@@ -1614,11 +1791,11 @@ async function mountReliabilityEvents() {
       $('incidentReport').innerHTML=`<p><strong>${x.ended_at?fmtMin(x.duration_s):'Ongoing outage'}</strong> · peak observed load ${x.peak_load_percent ?? 'unknown'}% · minimum observed charge ${x.min_battery_percent ?? 'unknown'}%</p><p class="hint">Telemetry gaps: ${esc(typeof x.telemetry_gaps==='object'?JSON.stringify(x.telemetry_gaps):x.telemetry_gaps ?? 'unknown')}. ${prev?`Previous outage: ${fmtMin(prev.duration_s)}, peak load ${prev.peak_load_percent ?? 'unknown'}%, minimum charge ${prev.min_battery_percent ?? 'unknown'}%. ${x.ended_at?'Duration difference '+Math.round(x.duration_s-prev.duration_s)+' s.':''}`:'No earlier completed outage for comparison.'}</p><div class="hint">${(x.events||[]).map(e=>esc(new Date(e.ts).toLocaleTimeString())+' '+esc(e.kind.replaceAll('_',' '))).join(' · ')}</div>`;
       const start=Date.parse(x.started_at)/1000,end=x.ended_at?Date.parse(x.ended_at)/1000:Date.now()/1000;
       const data=await series(x.device,'battery_percent',Math.max(60,end-start+120),Math.floor(end+60));
-      if(!$('incidentChart') || generationAtStart!==generation)return;
+      if(!area.isConnected || generationAtStart!==generation)return;
       if(incidentPlot){incidentPlot.destroy();plots=plots.filter(p=>p!==incidentPlot);}
       $('incidentChart').innerHTML='';
       if(!data.xs.length){$('incidentChart').textContent='No battery telemetry available for this incident.';return;}
-      const opts=uplotOpts(Math.max(240,$('incidentChart').clientWidth-16),180,'#968ae0');opts.series[1].label='Battery (%)';
+      const opts=uplotOpts($('incidentChart').clientWidth,180,'#968ae0');opts.series[1].label='Battery (%)';
       // Recorded transitions already include power_lost/restored; add the
       // incident bounds only when those events are missing. Labels step down
       // in rows so neighbouring markers stay readable.
@@ -1626,10 +1803,14 @@ async function mountReliabilityEvents() {
       if(!marks.some(e=>e.kind==='power_lost'))marks.unshift({ts:x.started_at,kind:'power_lost'});
       if(x.ended_at&&!marks.some(e=>e.kind==='power_restored'))marks.push({ts:x.ended_at,kind:'power_restored'});
       opts.hooks={draw:[u=>{const ctx=u.ctx;marks.forEach((e,i)=>{const pos=u.valToPos(Date.parse(e.ts)/1000,'x',true);if(pos<u.bbox.left||pos>u.bbox.left+u.bbox.width)return;ctx.save();ctx.strokeStyle='#d3b87c';ctx.setLineDash([3,3]);ctx.beginPath();ctx.moveTo(pos,u.bbox.top);ctx.lineTo(pos,u.bbox.top+u.bbox.height);ctx.stroke();ctx.fillStyle='#d3b87c';ctx.font='10px sans-serif';ctx.fillText(e.kind.replaceAll('_',' '),pos+4,u.bbox.top+14+(i%3)*13);ctx.restore();});}]};
-      incidentPlot=new uPlot(opts,[data.xs,data.ys],$('incidentChart'));plots.push(incidentPlot);
+      incidentPlot=mountPlot(opts,[data.xs,data.ys],$('incidentChart'));plots.push(incidentPlot);
     }
     $('incidentSelect').onchange=show;$('incidentExport').onclick=()=>downloadJSON({incident:selected,previous:incidents.slice(incidents.indexOf(selected)+1).find(p=>p.device===selected.device&&p.ended_at)||null},'ups-outage-report.json');show();
-  }catch(e){if($('incidentReport'))$('incidentReport').textContent='Incident reports unavailable.';}
+  } catch (e) {
+    if (!area.isConnected) return;
+    $('incidentSelect').innerHTML = '<option>Could not load outages</option>';
+    $('incidentReport').textContent = 'Outage reports are unavailable.';
+  }
 }
 
 /* ---------- boot ---------- */

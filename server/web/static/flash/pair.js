@@ -21,7 +21,9 @@ const serialUnavailable = !window.isSecureContext
   ? 'Use HTTPS or localhost to connect to the board over USB.'
   : !navigator.serial ? 'Use a desktop browser with Web Serial, such as Chrome or Edge.' : '';
 if (serialUnavailable) {
-  document.getElementById('installStatus').textContent = serialUnavailable;
+  const notice = document.getElementById('installStatus');
+  notice.textContent = serialUnavailable;
+  notice.hidden = false;
   installButton.hidden = true;
   pairButton.disabled = true;
 }

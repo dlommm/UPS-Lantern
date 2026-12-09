@@ -9,9 +9,9 @@
 <script type="module" src="/flash/esp-web-tools.js"></script>
 </head>
 <body>
-<header class="flash-header"><h1>Install UPS Lantern</h1>
-  <span class="sub"><a href="/">Back to fleet</a></span></header>
+<header class="flash-header"><div><a class="back-link" href="/#/add">Back to Add a device</a><h1>Install UPS Lantern</h1></div></header>
 <main class="flash-content">
+<p id="installStatus" class="setup-notice" role="status" hidden></p>
 
 <div class="card" id="fwWarning" hidden>
   <h2 style="color:var(--warn)">No firmware on this server yet</h2>
@@ -36,7 +36,6 @@
     <span slot="unsupported" class="muted">This browser doesn't support Web Serial —
       use Chrome or Edge on desktop.</span>
   </esp-web-install-button>
-  <p id="installStatus" class="muted" role="status"></p>
   <details style="margin-top:.9rem">
     <summary class="muted">Troubleshoot the serial connection</summary>
     <ul class="muted" style="margin:.5rem 0 0 1.2rem;line-height:1.8">
@@ -57,10 +56,9 @@
 <div class="card">
   <h2>Step 2 — Provision WiFi &amp; pair</h2>
   <p class="muted" style="margin-bottom:.8rem">
-    Click once. Your <a href="/#/add">saved WiFi
-    networks</a> are pushed to the board over the USB cable (no typing), and the
-    board is paired with this server — both over the same cable, so it works
-    even when this page can't reach the board over the network.
+    After installing the firmware, select Provision &amp; pair. The board receives your
+    <a href="/#/add/wifi">saved Wi-Fi networks</a> and pairs with this server over USB.
+    If your board already has firmware, you can start here.
   </p>
   <button class="btn btn-primary" id="pairBtn">Provision &amp; pair</button>
   <p id="pairStatus" class="muted" role="status"></p>
