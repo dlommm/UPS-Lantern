@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <Container version="2">
   <Name>ups-lantern</Name>
-  <Repository>ghcr.io/dlommm/ups-lantern:latest</Repository>
+  <Repository>dendlomm/ups-lantern:latest</Repository>
   <Registry>https://registry.ohhcloud.com</Registry>
   <Network>bridge</Network>
   <Shell>sh</Shell>

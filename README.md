@@ -53,10 +53,12 @@ cd deploy && docker compose up -d
 ```
 
 **Container images** are built by [GitHub Actions](https://github.com/dlommm/UPS-Lantern/actions).
-Pushes to `main` update `ghcr.io/dlommm/ups-lantern:latest`. Pushing a `vX.Y.Z` tag
-that matches the root `VERSION` publishes `:X.Y.Z` and updates `:latest`.
-For a private package, sign in to GHCR with an account that can read it or build
-locally with Compose.
+Pushes to `main` update `:edge` on Docker Hub (`dendlomm/ups-lantern`) and
+GHCR (`ghcr.io/dlommm/ups-lantern`). To release, update `VERSION`, add the matching
+version entry to [CHANGELOG.md](CHANGELOG.md), and push a `vX.Y.Z` tag. CI publishes
+`:X.Y.Z` and `:latest` to both registries. [GitHub Releases](https://github.com/dlommm/UPS-Lantern/releases)
+includes the changelog entry, firmware files, and checksums. The Unraid templates
+pull the public Docker Hub image.
 
 **Existing installations** can switch the image in their stack while keeping the
 same `/data` volume and `UPSMOND_*` environment variables. Firmware binaries and

@@ -9,7 +9,7 @@
 
 services:
   upsmond:
-    image: ghcr.io/dlommm/ups-lantern:latest
+    image: dendlomm/ups-lantern:latest
     container_name: upsmond
     restart: unless-stopped
     ports:
